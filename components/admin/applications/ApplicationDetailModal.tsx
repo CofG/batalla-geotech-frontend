@@ -1,0 +1,215 @@
+import React from 'react';
+import { JobApplication, Vacancy, ExamSubmission, DocumentReviewStatus } from '../../../src/types/recruitment';
+import { BRAND_ASSETS, COMPANY_NAME_ENV } from '../../../data/initialData';
+import { ApplicationStageProgress } from './ApplicationStageProgress';
+import { ApplicationDocumentsReview } from './ApplicationDocumentsReview';
+import { X, ClipboardList, CheckCircle2, AlertCircle } from 'lucide-react';
+
+interface ApplicationDetailModalProps {
+  application: JobApplication | null;
+  activeVacancy?: Vacancy;
+  onClose: () => void;
+  onUpdateStage?: (appId: string, stageIndex: number) => void;
+  onUpdateExamSubmission?: (appId: string, updatedSubmission: ExamSubmission) => void;
+  onReviewDocument?: (
+    appId: string,
+    documentId: string,
+    status: DocumentReviewStatus,
+    comentarioRechazo?: string
+  ) => void;
+}
+
+export const ApplicationDetailModal: React.FC<ApplicationDetailModalProps> = ({
+  application,
+  activeVacancy,
+  onClose,
+  onUpdateStage,
+  onUpdateExamSubmission,
+  onReviewDocument,
+}) => {
+  if (!application) return null;
+
+  const docsToRender = application.candidateProfile.uploadedDocuments?.length
+    ? application.candidateProfile.uploadedDocuments
+    : [
+        application.candidateProfile.cvFileName
+          ? { documentId: 'legacy-cv', documentName: 'Currículum Vitae (CV)', fileName: application.candidateProfile.cvFileName, fileSize: application.candidateProfile.cvFileSize || 'PDF', fileUrl: application.candidateProfile.cvFileUrl || '#' }
+          : null,
+        application.candidateProfile.academicRecordFileName
+          ? { documentId: 'legacy-academic', documentName: 'Récord Académico / Certificados', fileName: application.candidateProfile.academicRecordFileName, fileSize: application.candidateProfile.academicRecordSize || 'PDF', fileUrl: application.candidateProfile.academicRecordUrl || '#' }
+          : null,
+      ].filter((d): d is NonNullable<typeof d> => Boolean(d));
+
+  const stages = activeVacancy?.selectionProcess || [];
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-slate-900/50 backdrop-blur-sm animate-fade-in">
+      <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-3xl max-h-[90vh] overflow-y-auto p-5 sm:p-8 relative space-y-6 sm:space-y-7">
+        <button onClick={onClose} className="absolute top-5 right-5 p-1.5 rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"><X className="w-5 h-5" /></button>
+
+        <div className="flex items-start gap-4 pr-8">
+          <img src={BRAND_ASSETS.isotipo} alt={COMPANY_NAME_ENV} className="w-11 h-11 rounded-xl object-contain bg-slate-50 border border-slate-200 p-1 shrink-0 mt-0.5" />
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="px-2.5 py-0.5 rounded bg-red-50 text-[#D60000] border border-red-200 font-bold text-[10px] uppercase">Expediente Completo del Candidato</span>
+              <span className="text-xs text-slate-400">ID: {application.id}</span>
+            </div>
+            <h2 className="text-xl font-extrabold text-slate-900">{application.candidateProfile.firstName} {application.candidateProfile.lastName}</h2>
+          </div>
+        </div>
+
+        {/* Personal Data */}
+        <div className="bg-slate-50 p-5 rounded-xl border border-slate-200 space-y-4">
+          <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800 border-b border-slate-200 pb-2">Datos Personales Registrados</h3>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+            {[
+              ['Correo:', application.candidateProfile.email],
+              ['Teléfono:', application.candidateProfile.phone],
+              ['Género:', application.candidateProfile.gender],
+              ['Lugar de Residencia:', application.candidateProfile.cityResidence],
+              ['Fecha de Nacimiento:', application.candidateProfile.birthDate],
+              ['Declaración Capacidades:', application.candidateProfile.disabilityDeclaration],
+            ].map(([label, val]) => (
+              <div key={label} className="space-y-0.5"><span className="text-slate-400 block text-[10px] uppercase">{label}</span><span className="font-semibold text-slate-900 break-words">{val}</span></div>
+            ))}
+          </div>
+        </div>
+
+        {/* Stage Control & Visual Timeline */}
+        <ApplicationStageProgress
+          application={application}
+          stages={stages}
+          onUpdateStage={onUpdateStage}
+        />
+
+        {/* Attached Documents Review */}
+        <ApplicationDocumentsReview
+          application={application}
+          docsToRender={docsToRender}
+          onReviewDocument={onReviewDocument}
+        />
+
+        {/* Self-Evaluation 0-5 */}
+        <div className="space-y-3.5">
+          <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800">Respuesta a Filtros de Medición Técnica (Escala 0 a 5)</h3>
+          <div className="space-y-2.5">
+            {application.answers.map((ans, idx) => (
+              <div key={idx} className="bg-slate-50 p-3.5 rounded-xl border border-slate-200 flex flex-wrap items-center justify-between gap-3">
+                <div><h4 className="text-xs font-bold text-slate-900">{ans.skillName}</h4><span className="text-[10px] text-slate-500">Autoevaluación del candidato</span></div>
+                <div className="flex items-center gap-2.5">
+                  <div className="flex gap-1.5">
+                    {[1, 2, 3, 4, 5].map((star) => (
+                      <div key={star} className={`w-5 h-5 rounded text-[10px] font-bold flex items-center justify-center ${star <= ans.score ? 'bg-amber-500 text-slate-950 font-black' : 'bg-slate-200 text-slate-400'}`}>{star}</div>
+                    ))}
+                  </div>
+                  <span className="text-xs font-extrabold text-amber-700 bg-amber-100 px-2.5 py-0.5 rounded-lg border border-amber-300">{ans.score} / 5</span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Exam Submissions */}
+        {application.examSubmissions && application.examSubmissions.length > 0 && (
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800 flex items-center gap-2"><ClipboardList className="w-4 h-4 text-red-600" /><span>Pruebas Dinámicas & Revisión Manual</span></h3>
+              <span className="text-[11px] text-slate-500">Ajusta puntajes para recalcular la nota</span>
+            </div>
+            <div className="space-y-4">
+              {application.examSubmissions.map((sub) => {
+                const examDef = activeVacancy?.exams?.find((e) => e.id === sub.examId);
+                const handleScoreChange = (questionId: string, rawVal: number, maxPts: number) => {
+                  if (!onUpdateExamSubmission) return;
+                  const clamped = Math.max(0, Math.min(maxPts, Number.isNaN(rawVal) ? 0 : rawVal));
+                  const updatedAnswers = sub.answers.map((a) => (a.questionId === questionId ? { ...a, pointsAwarded: clamped } : a));
+                  onUpdateExamSubmission(application.id, { ...sub, answers: updatedAnswers, totalScore: updatedAnswers.reduce((s, a) => s + a.pointsAwarded, 0) });
+                };
+                return (
+                  <div key={sub.examId} className="bg-slate-50 border border-slate-200 rounded-2xl p-5 space-y-4">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 pb-3">
+                      <div>
+                        <h4 className="text-sm font-extrabold text-slate-900">{sub.examTitle}</h4>
+                        <div className="flex flex-wrap items-center gap-2 mt-1">
+                          <span className="text-[11px] text-slate-500">Nota actual: <strong className="text-slate-900">{sub.totalScore} / {sub.maxScore}</strong> pts</span>
+                          {((sub.warningsCount ?? 0) > 0 || sub.autoSubmittedByWarnings) && (
+                            <span className="px-2 py-0.5 rounded bg-red-50 text-[#D60000] border border-red-200 text-[10px] font-bold">
+                              {sub.autoSubmittedByWarnings ? `Cierre automático (${sub.warningsCount ?? 3}/3 advertencias)` : `${sub.warningsCount} advertencia(s) de salida`}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2.5">
+                        {sub.needsManualReview ? (
+                          <>
+                            <span className="px-2.5 py-1 rounded-lg bg-amber-100 text-amber-800 border border-amber-300 text-[11px] font-bold flex items-center gap-1"><AlertCircle className="w-3.5 h-3.5" /><span>Pendiente de revisión</span></span>
+                            {onUpdateExamSubmission && (
+                              <button type="button" onClick={() => onUpdateExamSubmission(application.id, { ...sub, totalScore: sub.answers.reduce((s, a) => s + a.pointsAwarded, 0), needsManualReview: false })} className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold flex items-center gap-1.5 cursor-pointer shadow-sm">
+                                <CheckCircle2 className="w-3.5 h-3.5" /><span>Confirmar Revisión</span>
+                              </button>
+                            )}
+                          </>
+                        ) : (
+                          <span className="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800 border border-emerald-300 text-[11px] font-bold flex items-center gap-1"><CheckCircle2 className="w-3.5 h-3.5" /><span>Calificada ({sub.totalScore}/{sub.maxScore})</span></span>
+                        )}
+                      </div>
+                    </div>
+                    <div className="space-y-3">
+                      {sub.answers.map((ans, qIdx) => {
+                        const qDef = examDef?.questions.find((q) => q.id === ans.questionId);
+                        const maxPts = qDef?.points ?? Math.max(ans.pointsAwarded, 10);
+                        const isOpenText = qDef?.type === 'open_text' || ans.textAnswer !== undefined;
+                        return (
+                          <div key={ans.questionId} className="bg-white border border-slate-200 rounded-xl p-4 space-y-3">
+                            <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
+                              <div className="space-y-1 flex-1">
+                                <div className="flex items-center gap-1.5">
+                                  <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">{isOpenText ? 'Respuesta Abierta' : qDef?.type === 'multiple_choice' ? 'Selección Múltiple' : 'Selección Única'}</span>
+                                  <span className="text-[10px] font-bold text-slate-400">Máx: {maxPts} pts</span>
+                                </div>
+                                <p className="text-xs font-bold text-slate-900">{qIdx + 1}. {qDef?.text || `Pregunta ${ans.questionId}`}</p>
+                              </div>
+                              <div className="flex items-center gap-1.5 shrink-0 bg-slate-50 px-2.5 py-1.5 rounded-lg border border-slate-200">
+                                <label className="text-[10px] font-bold text-slate-500 uppercase">Puntaje:</label>
+                                <input type="number" min={0} max={maxPts} value={ans.pointsAwarded} onChange={(e) => handleScoreChange(ans.questionId, Number(e.target.value), maxPts)} className="w-14 px-2 py-1 text-xs font-extrabold text-center bg-white border border-slate-300 rounded-md text-slate-900 focus:ring-2 focus:ring-red-500" />
+                                <span className="text-xs font-bold text-slate-500">/ {maxPts}</span>
+                              </div>
+                            </div>
+                            {isOpenText && (
+                              <div className="bg-amber-50/70 border border-amber-200 rounded-lg p-2.5 text-xs text-slate-800">
+                                <span className="block text-[10px] font-bold uppercase text-amber-800 mb-1">Respuesta del postulante:</span>
+                                <p className="whitespace-pre-line leading-relaxed">{ans.textAnswer || '(Sin respuesta)'}</p>
+                              </div>
+                            )}
+                            {!isOpenText && qDef?.options && (
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                                {qDef.options.map((opt, optIdx) => {
+                                  const selected = ans.selectedOptionIndexes?.includes(optIdx);
+                                  const correct = qDef.correctOptionIndexes?.includes(optIdx);
+                                  return (
+                                    <div key={optIdx} className={`px-2.5 py-1 rounded-lg text-[11px] border flex items-center justify-between gap-1 ${selected && correct ? 'bg-emerald-50 border-emerald-300 text-emerald-900 font-bold' : selected && !correct ? 'bg-red-50 border-red-300 text-red-800 font-semibold' : correct ? 'bg-emerald-50/40 border-emerald-200 text-emerald-800' : 'bg-slate-50 border-slate-200 text-slate-500'}`}>
+                                      <span className="truncate">{opt}</span>
+                                      <span className="text-[10px] shrink-0">{selected && correct ? '✓ Marcada' : selected ? '✗ Marcada' : correct ? 'Correcta' : ''}</span>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        <div className="pt-5 border-t border-slate-200 text-right">
+          <button onClick={onClose} className="px-6 py-2.5 bg-slate-800 hover:bg-slate-700 text-white rounded-xl text-xs font-bold cursor-pointer">Cerrar Expediente</button>
+        </div>
+      </div>
+    </div>
+  );
+};
