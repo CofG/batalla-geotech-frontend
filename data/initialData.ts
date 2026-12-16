@@ -1,4 +1,7 @@
 import { Vacancy, JobApplication, User, RequiredDocument, VacancyTemplate } from '../src/types/recruitment';
+import { MINI_IPIP_EXAM, SITUATIONAL_JUDGMENT_EXAM, PSYCHOMETRIC_EXAM_TEMPLATES } from './psychometricEvaluations';
+
+export { PSYCHOMETRIC_EXAM_TEMPLATES };
 
 export const COMPANY_NAME_ENV = (import.meta.env?.VITE_COMPANY_NAME ?? 'BATALLA GEOTECH').trim() || 'BATALLA GEOTECH';
 export const ADMIN_EMAIL_ENV = (import.meta.env?.VITE_ADMIN_EMAIL ?? '').trim();
@@ -149,6 +152,8 @@ Serás responsable de coordinar con los equipos de ingeniería civil, contratist
     ],
     examAccessMode: 'all_first_stage',
     exams: [
+      MINI_IPIP_EXAM,
+      SITUATIONAL_JUDGMENT_EXAM,
       {
         id: 'exam-101',
         title: 'Prueba 1: Conocimientos de Excel & SQL',

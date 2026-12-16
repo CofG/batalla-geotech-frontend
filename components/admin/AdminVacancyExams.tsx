@@ -2,6 +2,10 @@ import React, { useState, useEffect } from 'react';
 import { Vacancy, VacancyExam, ExamQuestion, QuestionType, ExamApplicationMode } from '../../src/types/recruitment';
 import { BRAND_ASSETS, COMPANY_NAME_ENV } from '../../data/initialData';
 import {
+  MINI_IPIP_EXAM,
+  SITUATIONAL_JUDGMENT_EXAM,
+} from '../../data/psychometricEvaluations';
+import {
   ClipboardList,
   Plus,
   Pencil,
@@ -136,6 +140,40 @@ export const AdminVacancyExams: React.FC<AdminVacancyExamsProps> = ({
       setEditingExamId(null);
     }
     setNotice({ type: 'success', text: 'Prueba eliminada de la convocatoria.' });
+  };
+
+  const handleAddPsychometricTemplate = (
+    template: VacancyExam,
+    categoryLabel: string
+  ) => {
+    if (!activeVacancy) return;
+    if (exams.some((exam) => exam.examCategory === template.examCategory)) {
+      setNotice({
+        type: 'error',
+        text: `${categoryLabel} ya está agregada a esta convocatoria.`,
+      });
+      return;
+    }
+    const examCopy: VacancyExam = {
+      ...template,
+      id: `${template.id}-${activeVacancy.id}`,
+      isEnabled: true,
+      questions: template.questions.map((question) => ({
+        ...question,
+        options: question.options ? [...question.options] : undefined,
+        bestPoints: question.bestPoints ? { ...question.bestPoints } : undefined,
+        worstPoints: question.worstPoints ? { ...question.worstPoints } : undefined,
+      })),
+    };
+    onSaveVacancyExams(
+      activeVacancy.id,
+      [...exams, examCopy],
+      examAccessMode
+    );
+    setNotice({
+      type: 'success',
+      text: `${categoryLabel} agregada correctamente.`,
+    });
   };
 
   const handleQuestionTypeChange = (nextType: QuestionType) => {
@@ -356,6 +394,33 @@ export const AdminVacancyExams: React.FC<AdminVacancyExamsProps> = ({
               <Plus className="w-4 h-4 shrink-0" />
               <span>Nueva Prueba</span>
             </button>
+          )}
+          {editingExamId === null && (
+            <>
+              <button
+                type="button"
+                onClick={() =>
+                  handleAddPsychometricTemplate(MINI_IPIP_EXAM, 'Mini-IPIP')
+                }
+                className="px-4 py-2.5 rounded-xl bg-white hover:bg-red-50 text-[#D60000] border border-red-200 text-xs font-bold flex items-center gap-1.5 cursor-pointer shrink-0"
+              >
+                <Plus className="w-4 h-4 shrink-0" />
+                <span>Agregar Mini-IPIP</span>
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  handleAddPsychometricTemplate(
+                    SITUATIONAL_JUDGMENT_EXAM,
+                    'Juicio Situacional'
+                  )
+                }
+                className="px-4 py-2.5 rounded-xl bg-white hover:bg-red-50 text-[#D60000] border border-red-200 text-xs font-bold flex items-center gap-1.5 cursor-pointer shrink-0"
+              >
+                <Plus className="w-4 h-4 shrink-0" />
+                <span>Agregar Juicio Situacional</span>
+              </button>
+            </>
           )}
         </div>
       </div>

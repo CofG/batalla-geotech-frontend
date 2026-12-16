@@ -331,7 +331,7 @@ export const JobPublicView: React.FC<JobPublicViewProps> = ({
         </div>
 
         {/* Right Sidebar */}
-        <div className="space-y-6 sm:space-y-8 min-w-0">
+        <div className="space-y-6 sm:space-y-8 min-w-0 lg:sticky lg:top-20 lg:self-start">
           <div className="bg-white text-slate-900 p-6 rounded-2xl shadow-sm border border-slate-200 space-y-5 min-w-0">
             <div className="flex items-center gap-2.5 min-w-0">
               <span className="p-2 rounded-lg bg-red-50 text-[#D60000] border border-red-100 shrink-0"><Award className="w-5 h-5" /></span>

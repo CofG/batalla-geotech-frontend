@@ -136,7 +136,7 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen w-full overflow-x-hidden bg-[#f7f7f7] text-slate-800 flex flex-col font-sans selection:bg-[#D60000] selection:text-white">
+    <div className="min-h-screen w-full overflow-x-clip bg-[#f7f7f7] text-slate-800 flex flex-col font-sans selection:bg-[#D60000] selection:text-white">
       {/* Toast Notification */}
       {toastMessage && (
         <div className="fixed top-16 sm:top-20 left-3 right-3 sm:left-auto sm:right-4 z-50 w-auto sm:max-w-md max-w-full bg-white text-slate-900 px-4 py-3 rounded-2xl shadow-lg border border-slate-200 flex items-start sm:items-center gap-3">
@@ -150,6 +150,11 @@ export default function App() {
       {/* Main Navbar */}
       <Navbar
         currentUser={currentUser}
+        candidateApplications={
+          currentUser?.role === 'candidate'
+            ? applications.filter((application) => application.candidateId === currentUser.id)
+            : []
+        }
         isProfileComplete={isProfileComplete}
         onOpenAuth={(mode) => openAuthModal(mode, false)}
         onOpenProfile={() =>

@@ -277,9 +277,15 @@ export const recruitmentService = {
             questionId: a.questionId,
             selectedOptionIndexes: a.selectedOptionIndexes,
             textAnswer: a.textAnswer,
+            likertValue: a.likertValue,
+            bestOptionIndex: a.bestOptionIndex,
+            worstOptionIndex: a.worstOptionIndex,
+            pointsAwarded: a.pointsAwarded,
           })),
           warningsCount: submission.warningsCount ?? 0,
           autoSubmittedByWarnings: Boolean(submission.autoSubmittedByWarnings),
+          traitScores: submission.traitScores,
+          profileLabel: submission.profileLabel,
         }),
       }
     );

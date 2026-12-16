@@ -1,7 +1,8 @@
 import React from 'react';
-import { User, Vacancy } from '../src/types/recruitment';
+import { JobApplication, User, Vacancy } from '../src/types/recruitment';
 import { BRAND_ASSETS, COMPANY_NAME_ENV } from '../data/initialData';
 import { getRoleLabel } from '../services/authService';
+import { CandidateNotifications } from './candidate/CandidateNotifications';
 import {
   LogIn,
   UserPlus,
@@ -22,6 +23,7 @@ export type NavTab =
 
 interface NavbarProps {
   currentUser: User | null;
+  candidateApplications?: JobApplication[];
   isProfileComplete?: boolean;
   onOpenAuth: (mode: 'login' | 'register') => void;
   onOpenProfile?: () => void;
@@ -43,6 +45,7 @@ const getUserInitials = (fullName: string): string => {
 
 export const Navbar: React.FC<NavbarProps> = ({
   currentUser,
+  candidateApplications = [],
   isProfileComplete = true,
   onOpenAuth,
   onOpenProfile,
@@ -61,7 +64,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   const showCandidateNav = !isCompanyUser;
 
   return (
-    <header className="sticky top-0 z-40 bg-[#f7f7f7] text-slate-800 border-b border-slate-200/80 shadow-sm w-full overflow-x-hidden">
+    <header className="sticky top-0 z-40 bg-[#f7f7f7] text-slate-800 border-b border-slate-200/80 shadow-sm w-full overflow-x-clip">
       <div className="w-full max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 min-w-0">
         <div className="flex items-center justify-between h-15 sm:h-16 gap-3 sm:gap-4 min-w-0">
           {/* Corporate Logo */}
@@ -197,6 +200,13 @@ export const Navbar: React.FC<NavbarProps> = ({
             {/* Auth state */}
             {currentUser ? (
               <div className="flex items-center gap-2 pl-2 sm:pl-3 border-l border-slate-200 shrink-0 min-w-0">
+                {isCandidateUser && (
+                  <CandidateNotifications
+                    key={currentUser.id}
+                    applications={candidateApplications}
+                    vacancies={vacancies}
+                  />
+                )}
                 <div
                   className="flex items-center gap-2 min-w-0"
                   title={`${currentUser.fullName} — ${getRoleLabel(currentUser.role)}`}

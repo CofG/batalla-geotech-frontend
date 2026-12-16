@@ -24,6 +24,7 @@ import {
   PendingUserAction,
   UserActionConfirmModal,
 } from './users/UserActionConfirmModal';
+import { PaginationBar } from './PaginationBar';
 
 interface AdminUsersListProps {
   currentUser: User;
@@ -68,6 +69,8 @@ export const AdminUsersList: React.FC<AdminUsersListProps> = ({
   const [roleFilter, setRoleFilter] = useState<'all' | UserRole>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | UserAccountStatus>('all');
   const [onlyWithoutApps, setOnlyWithoutApps] = useState(false);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(5);
 
   const [pendingAction, setPendingAction] = useState<PendingUserAction | null>(null);
   const [isSubmittingAction, setIsSubmittingAction] = useState(false);
@@ -78,6 +81,10 @@ export const AdminUsersList: React.FC<AdminUsersListProps> = ({
     }, 250);
     return () => window.clearTimeout(timer);
   }, [searchInput]);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchInput, debouncedSearch, roleFilter, statusFilter, onlyWithoutApps]);
 
   const loadUsers = useCallback(async () => {
     setIsLoading(true);
@@ -108,6 +115,15 @@ export const AdminUsersList: React.FC<AdminUsersListProps> = ({
     if (!onlyWithoutApps) return usersList;
     return usersList.filter((u) => u.role === 'candidate' && u.applicationsCount === 0);
   }, [usersList, onlyWithoutApps]);
+  const totalPages = Math.max(1, Math.ceil(filteredUsers.length / pageSize));
+  const paginatedUsers = useMemo(
+    () => filteredUsers.slice((currentPage - 1) * pageSize, currentPage * pageSize),
+    [filteredUsers, currentPage, pageSize]
+  );
+
+  useEffect(() => {
+    setCurrentPage((page) => Math.min(page, totalPages));
+  }, [totalPages]);
 
   const stats = useMemo(() => {
     const total = usersList.length;
@@ -372,7 +388,7 @@ export const AdminUsersList: React.FC<AdminUsersListProps> = ({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-xs">
-                  {filteredUsers.map((user) => {
+                  {paginatedUsers.map((user) => {
                     const isSelf = user.id === currentUser.id;
                     const isCandidate = user.role === 'candidate';
                     return (
@@ -533,7 +549,7 @@ export const AdminUsersList: React.FC<AdminUsersListProps> = ({
 
           {/* Mobile & Tablet Cards */}
           <div className="lg:hidden grid grid-cols-1 md:grid-cols-2 gap-4">
-            {filteredUsers.map((user) => {
+            {paginatedUsers.map((user) => {
               const isSelf = user.id === currentUser.id;
               const isCandidate = user.role === 'candidate';
               return (
@@ -660,6 +676,17 @@ export const AdminUsersList: React.FC<AdminUsersListProps> = ({
               );
             })}
           </div>
+          <PaginationBar
+            currentPage={currentPage}
+            pageSize={pageSize}
+            totalItems={filteredUsers.length}
+            pageSizeOptions={[5, 10]}
+            onPageChange={setCurrentPage}
+            onPageSizeChange={(size) => {
+              setPageSize(size);
+              setCurrentPage(1);
+            }}
+          />
         </>
       )}
 

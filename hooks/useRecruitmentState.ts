@@ -455,7 +455,18 @@ export function useRecruitmentState() {
   ) => {
     if (!currentUser || currentUser.role !== 'candidate') return;
     try {
-      const graded = await recruitmentService.submitExam(appId, submission);
+      const response = await recruitmentService.submitExam(appId, submission);
+      const graded: ExamSubmission = {
+        ...response,
+        answers: response.answers.map((answer) => {
+          const localAnswer = submission.answers.find(
+            (item) => item.questionId === answer.questionId
+          );
+          return localAnswer ? { ...answer, ...localAnswer } : answer;
+        }),
+        traitScores: response.traitScores || submission.traitScores,
+        profileLabel: response.profileLabel || submission.profileLabel,
+      };
       setApplications((prev) =>
         prev.map((app) => {
           if (app.id !== appId) return app;

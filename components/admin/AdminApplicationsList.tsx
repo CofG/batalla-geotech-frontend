@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { JobApplication, Vacancy, ExamSubmission, DocumentReviewStatus } from '../../src/types/recruitment';
 import { BRAND_ASSETS, COMPANY_NAME_ENV } from '../../data/initialData';
 import { ApplicationDetailModal } from './applications/ApplicationDetailModal';
+import { PaginationBar } from './PaginationBar';
 import {
   Search, FileText, Clock, Award, Phone, Mail, MapPin, Eye, Pencil,
   Lock, Unlock, Trash2, ClipboardList, ChevronLeft, ChevronRight,
@@ -47,8 +48,14 @@ export const AdminApplicationsList: React.FC<AdminApplicationsListProps> = ({
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('todos');
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(6);
   const [selectedAppId, setSelectedAppId] = useState<string | null>(null);
   const [confirmDeleteVacancy, setConfirmDeleteVacancy] = useState(false);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchTerm, statusFilter, selectedVacancyId]);
 
   const selectedAppDetail = selectedAppId ? applications.find((a) => a.id === selectedAppId) || null : null;
   const activeVacancy = vacancies.find((v) => v.id === selectedVacancyId) || vacancies[0];
@@ -64,6 +71,12 @@ export const AdminApplicationsList: React.FC<AdminApplicationsListProps> = ({
         app.candidateProfile.email.toLowerCase().includes(term))
     );
   });
+  const totalPages = Math.max(1, Math.ceil(filteredApps.length / pageSize));
+  const paginatedApps = filteredApps.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+
+  useEffect(() => {
+    setCurrentPage((page) => Math.min(page, totalPages));
+  }, [totalPages]);
 
   const statusCounts: Record<string, number> = { todos: vacancyApps.length };
   STATUS_TABS.slice(1).forEach((st) => {
@@ -175,7 +188,7 @@ export const AdminApplicationsList: React.FC<AdminApplicationsListProps> = ({
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5 sm:gap-6 min-w-0">
-          {filteredApps.map((app) => {
+          {paginatedApps.map((app) => {
             const totalStages = Math.max(1, activeVacancy?.selectionProcess?.length || 1);
             const currentStage = Math.min(app.currentStageIndex ?? 0, totalStages - 1);
             const stageLabel = activeVacancy?.selectionProcess?.[currentStage] || `Etapa ${currentStage + 1}`;
@@ -274,6 +287,20 @@ export const AdminApplicationsList: React.FC<AdminApplicationsListProps> = ({
             );
           })}
         </div>
+      )}
+
+      {filteredApps.length > 0 && (
+        <PaginationBar
+          currentPage={currentPage}
+          pageSize={pageSize}
+          totalItems={filteredApps.length}
+          pageSizeOptions={[3, 6, 9]}
+          onPageChange={setCurrentPage}
+          onPageSizeChange={(size) => {
+            setPageSize(size);
+            setCurrentPage(1);
+          }}
+        />
       )}
 
       <ApplicationDetailModal application={selectedAppDetail} activeVacancy={activeVacancy} onClose={() => setSelectedAppId(null)} onUpdateStage={onUpdateStage} onUpdateExamSubmission={onUpdateExamSubmission} onReviewDocument={onReviewDocument} />

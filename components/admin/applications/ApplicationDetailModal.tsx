@@ -1,9 +1,16 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { JobApplication, Vacancy, ExamSubmission, DocumentReviewStatus } from '../../../src/types/recruitment';
 import { BRAND_ASSETS, COMPANY_NAME_ENV } from '../../../data/initialData';
 import { ApplicationStageProgress } from './ApplicationStageProgress';
 import { ApplicationDocumentsReview } from './ApplicationDocumentsReview';
-import { X, ClipboardList, CheckCircle2, AlertCircle } from 'lucide-react';
+import {
+  X,
+  ClipboardList,
+  CheckCircle2,
+  AlertCircle,
+  ChevronDown,
+  ChevronRight,
+} from 'lucide-react';
 
 interface ApplicationDetailModalProps {
   application: JobApplication | null;
@@ -27,7 +34,18 @@ export const ApplicationDetailModal: React.FC<ApplicationDetailModalProps> = ({
   onUpdateExamSubmission,
   onReviewDocument,
 }) => {
+  const [expandedExamIds, setExpandedExamIds] = useState<string[]>([]);
+
+  useEffect(() => {
+    setExpandedExamIds([]);
+  }, [application?.id]);
+
   if (!application) return null;
+
+  const examSubmissions = application.examSubmissions || [];
+  const areAllExamsExpanded =
+    examSubmissions.length > 0 &&
+    examSubmissions.every((submission) => expandedExamIds.includes(submission.examId));
 
   const docsToRender = application.candidateProfile.uploadedDocuments?.length
     ? application.candidateProfile.uploadedDocuments
@@ -116,9 +134,31 @@ export const ApplicationDetailModal: React.FC<ApplicationDetailModalProps> = ({
               <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800 flex items-center gap-2"><ClipboardList className="w-4 h-4 text-red-600" /><span>Pruebas Dinámicas & Revisión Manual</span></h3>
               <span className="text-[11px] text-slate-500">Ajusta puntajes para recalcular la nota</span>
             </div>
-            <div className="space-y-4">
-              {application.examSubmissions.map((sub) => {
+            {examSubmissions.length > 0 && (
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setExpandedExamIds(
+                      areAllExamsExpanded ? [] : examSubmissions.map((submission) => submission.examId)
+                    )
+                  }
+                  aria-expanded={areAllExamsExpanded}
+                  className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-[11px] font-bold text-slate-700 transition-colors hover:border-red-200 hover:bg-red-50 hover:text-[#D60000] cursor-pointer"
+                >
+                  {areAllExamsExpanded ? 'Colapsar todo' : 'Expandir todo'}
+                </button>
+              </div>
+            )}
+            <div className="space-y-3">
+              {examSubmissions.map((sub) => {
                 const examDef = activeVacancy?.exams?.find((e) => e.id === sub.examId);
+                const isExpanded = expandedExamIds.includes(sub.examId);
+                const status = sub.autoSubmittedByWarnings
+                  ? 'Cierre automático'
+                  : sub.needsManualReview
+                    ? 'Pendiente'
+                    : 'Calificada';
                 const handleScoreChange = (questionId: string, rawVal: number, maxPts: number) => {
                   if (!onUpdateExamSubmission) return;
                   const clamped = Math.max(0, Math.min(maxPts, Number.isNaN(rawVal) ? 0 : rawVal));
@@ -126,7 +166,53 @@ export const ApplicationDetailModal: React.FC<ApplicationDetailModalProps> = ({
                   onUpdateExamSubmission(application.id, { ...sub, answers: updatedAnswers, totalScore: updatedAnswers.reduce((s, a) => s + a.pointsAwarded, 0) });
                 };
                 return (
-                  <div key={sub.examId} className="bg-slate-50 border border-slate-200 rounded-2xl p-5 space-y-4">
+                  <section key={sub.examId} className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setExpandedExamIds((current) =>
+                          current.includes(sub.examId)
+                            ? current.filter((id) => id !== sub.examId)
+                            : [sub.examId]
+                        )
+                      }
+                      aria-expanded={isExpanded}
+                      className={`flex w-full flex-wrap items-center justify-between gap-3 p-4 text-left transition-colors cursor-pointer ${
+                        isExpanded ? 'bg-red-50/60' : 'bg-white hover:bg-slate-50'
+                      }`}
+                    >
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-extrabold text-slate-900" title={sub.examTitle}>
+                          {sub.examTitle}
+                        </span>
+                        <span className="mt-1.5 flex flex-wrap items-center gap-2">
+                          <span className="text-[11px] font-bold text-slate-600">
+                            {sub.totalScore} / {sub.maxScore} pts
+                          </span>
+                          <span
+                            className={`rounded px-2 py-0.5 text-[10px] font-bold ${
+                              status === 'Cierre automático'
+                                ? 'bg-red-100 text-[#D60000]'
+                                : status === 'Pendiente'
+                                  ? 'bg-amber-100 text-amber-800'
+                                  : 'bg-emerald-100 text-emerald-800'
+                            }`}
+                          >
+                            {status}
+                          </span>
+                        </span>
+                      </span>
+                      <span className="inline-flex shrink-0 items-center gap-1.5 text-[11px] font-bold text-[#D60000]">
+                        {isExpanded ? 'Contraer' : 'Expandir'}
+                        {isExpanded ? (
+                          <ChevronDown className="h-4 w-4" />
+                        ) : (
+                          <ChevronRight className="h-4 w-4" />
+                        )}
+                      </span>
+                    </button>
+                    {isExpanded && (
+                    <div className="space-y-4 border-t border-slate-200 bg-slate-50 p-4 sm:p-5">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 pb-3">
                       <div>
                         <h4 className="text-sm font-extrabold text-slate-900">{sub.examTitle}</h4>
@@ -154,6 +240,69 @@ export const ApplicationDetailModal: React.FC<ApplicationDetailModalProps> = ({
                         )}
                       </div>
                     </div>
+                    {sub.traitScores && sub.traitScores.length > 0 && (
+                      <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <h5 className="text-xs font-extrabold text-slate-900">
+                            Resultado Mini-IPIP / Big Five
+                          </h5>
+                          <span className="text-[10px] font-semibold text-slate-500">
+                            Referencial, no clínico
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                          {sub.traitScores.map((trait) => (
+                            <div
+                              key={trait.trait}
+                              className="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-1.5"
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-xs font-extrabold text-slate-900">
+                                  {trait.label}
+                                </span>
+                                <span
+                                  className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                                    trait.band === 'Alto'
+                                      ? 'bg-emerald-100 text-emerald-800'
+                                      : trait.band === 'Medio'
+                                      ? 'bg-amber-100 text-amber-800'
+                                      : 'bg-slate-200 text-slate-700'
+                                  }`}
+                                >
+                                  {trait.band}
+                                </span>
+                              </div>
+                              <p className="text-sm font-extrabold text-slate-800">
+                                {trait.score} / {trait.maxScore}
+                              </p>
+                              <p className="text-[10px] leading-relaxed text-slate-600">
+                                {trait.interpretation}
+                              </p>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                    {sub.profileLabel &&
+                      sub.answers.some(
+                        (answer) =>
+                          answer.bestOptionIndex !== undefined &&
+                          answer.worstOptionIndex !== undefined
+                      ) && (
+                        <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-3">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <h5 className="text-xs font-extrabold text-slate-900">
+                              Resultado de Juicio Situacional
+                            </h5>
+                            <span className="px-2.5 py-1 rounded-lg bg-red-50 text-[#D60000] border border-red-200 text-[11px] font-bold">
+                              {sub.profileLabel}
+                            </span>
+                          </div>
+                          <p className="text-sm font-extrabold text-slate-900">
+                            {sub.totalScore} / {sub.maxScore} pts
+                          </p>
+                        </div>
+                      )}
                     <div className="space-y-3">
                       {sub.answers.map((ans, qIdx) => {
                         const qDef = examDef?.questions.find((q) => q.id === ans.questionId);
@@ -175,6 +324,25 @@ export const ApplicationDetailModal: React.FC<ApplicationDetailModalProps> = ({
                                 <span className="text-xs font-bold text-slate-500">/ {maxPts}</span>
                               </div>
                             </div>
+                            {ans.bestOptionIndex !== undefined &&
+                              ans.worstOptionIndex !== undefined && (
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                  <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-[11px] text-emerald-900">
+                                    <span className="font-extrabold">MEJOR:</span>{' '}
+                                    {['A', 'B', 'C', 'D'][ans.bestOptionIndex]}
+                                    {qDef?.options?.[ans.bestOptionIndex]
+                                      ? ` - ${qDef.options[ans.bestOptionIndex]}`
+                                      : ''}
+                                  </div>
+                                  <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[11px] text-red-900">
+                                    <span className="font-extrabold">PEOR:</span>{' '}
+                                    {['A', 'B', 'C', 'D'][ans.worstOptionIndex]}
+                                    {qDef?.options?.[ans.worstOptionIndex]
+                                      ? ` - ${qDef.options[ans.worstOptionIndex]}`
+                                      : ''}
+                                  </div>
+                                </div>
+                              )}
                             {isOpenText && (
                               <div className="bg-amber-50/70 border border-amber-200 rounded-lg p-2.5 text-xs text-slate-800">
                                 <span className="block text-[10px] font-bold uppercase text-amber-800 mb-1">Respuesta del postulante:</span>
@@ -199,7 +367,9 @@ export const ApplicationDetailModal: React.FC<ApplicationDetailModalProps> = ({
                         );
                       })}
                     </div>
-                  </div>
+                    </div>
+                    )}
+                  </section>
                 );
               })}
             </div>

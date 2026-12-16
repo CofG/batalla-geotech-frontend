@@ -73,6 +73,18 @@ export interface RequiredDocument {
 
 export type QuestionType = 'single_choice' | 'multiple_choice' | 'open_text';
 
+export type ExamCategory =
+  | 'standard'
+  | 'mini_ipip'
+  | 'situational_judgment';
+
+export type PersonalityTrait =
+  | 'neuroticism'
+  | 'extraversion'
+  | 'conscientiousness'
+  | 'openness'
+  | 'agreeableness';
+
 export interface ExamQuestion {
   id: string;
   text: string;
@@ -80,6 +92,9 @@ export interface ExamQuestion {
   options?: string[];
   correctOptionIndexes?: number[];
   points: number;
+  trait?: PersonalityTrait;
+  bestPoints?: Record<number, number>;
+  worstPoints?: Record<number, number>;
 }
 
 export type ExamApplicationMode = 'all_first_stage' | 'admin_enabled_only';
@@ -90,6 +105,7 @@ export interface VacancyExam {
   description?: string;
   questions: ExamQuestion[];
   isEnabled?: boolean;
+  examCategory?: ExamCategory;
 }
 
 export interface Vacancy {
@@ -184,6 +200,9 @@ export interface ExamSubmissionAnswer {
   selectedOptionIndexes?: number[];
   textAnswer?: string;
   pointsAwarded: number;
+  bestOptionIndex?: number;
+  worstOptionIndex?: number;
+  likertValue?: number;
 }
 
 export interface ExamSubmission {
@@ -196,6 +215,15 @@ export interface ExamSubmission {
   needsManualReview: boolean;
   warningsCount?: number;
   autoSubmittedByWarnings?: boolean;
+  traitScores?: Array<{
+    trait: string;
+    label: string;
+    score: number;
+    maxScore: number;
+    band: 'Bajo' | 'Medio' | 'Alto';
+    interpretation: string;
+  }>;
+  profileLabel?: string;
 }
 
 export interface JobApplication {
