@@ -7,9 +7,9 @@ export const COMPANY_NAME_ENV = (import.meta.env?.VITE_COMPANY_NAME ?? 'BATALLA 
 export const ADMIN_EMAIL_ENV = (import.meta.env?.VITE_ADMIN_EMAIL ?? '').trim();
 
 export const BRAND_ASSETS = {
-  fullLogo: '/assets/aistudio/logo-batalla-geotech.jpg_055a3479.jpeg',
-  isotipo: '/assets/aistudio/isotipo-batalla-geotech.jpg_d8f7970e.jpeg',
-  aboutImage: '/assets/aistudio/sobre-nosotros-batalla-geotech.jpg_b4dc866c.jpeg',
+  fullLogo: '/assets/img/logo-batalla-geotech.jpg_055a3479.jpeg',
+  isotipo: '/assets/img/isotipo-batalla-geotech.jpg_d8f7970e.jpeg',
+  aboutImage: '/assets/img/sobre-nosotros-batalla-geotech.jpg_b4dc866c.jpeg',
 };
 
 export const DEFAULT_ABOUT_COMPANY_IMAGE = BRAND_ASSETS.aboutImage;
