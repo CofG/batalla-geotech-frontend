@@ -8,7 +8,7 @@ import {
   DEFAULT_REQUIRED_DOCUMENTS,
   DEFAULT_ABOUT_COMPANY,
   DEFAULT_ABOUT_COMPANY_IMAGE,
-  DEFAULT_BASE_SELECTION_STAGES,
+  DEFAULT_SELECTION_STAGES,
   BRAND_ASSETS,
   COMPANY_NAME_ENV,
 } from '@/features/recruitment/data/initialData';
@@ -32,8 +32,7 @@ export interface StepOneState {
 
 export interface StepTwoState {
   requirementsText: string;
-  baseStages: [string, string];
-  extraStages: string[];
+  selectionStages: string[];
   newStageText: string;
   measurementRequirements: MeasurementRequirement[];
   newSkillName: string;
@@ -46,13 +45,9 @@ export interface StepTwoState {
 export const cloneDefaultDocuments = (): RequiredDocument[] =>
   DEFAULT_REQUIRED_DOCUMENTS.map((doc, idx) => ({ ...doc, id: `doc-${Date.now()}-${idx}` }));
 
-export const splitSelectionStages = (stages?: string[]): { base: [string, string]; extra: string[] } => {
-  const clean = (stages || []).map((s) => s.trim()).filter(Boolean);
-  if (clean.length === 0) return { base: [...DEFAULT_BASE_SELECTION_STAGES], extra: [] };
-  return {
-    base: [clean[0] || DEFAULT_BASE_SELECTION_STAGES[0], clean[1] || DEFAULT_BASE_SELECTION_STAGES[1]],
-    extra: clean.slice(2),
-  };
+export const getSelectionStages = (stages?: string[]): string[] => {
+  const clean = (stages || []).map((stage) => stage.trim()).filter(Boolean);
+  return clean.length > 0 ? clean : [...DEFAULT_SELECTION_STAGES];
 };
 
 export const createInitialStep1 = (mode: 'create' | 'edit', vac?: Vacancy | null): StepOneState =>
@@ -93,14 +88,9 @@ export const createInitialStep1 = (mode: 'create' | 'edit', vac?: Vacancy | null
       };
 
 export const createInitialStep2 = (mode: 'create' | 'edit', vac?: Vacancy | null): StepTwoState => {
-  const split =
-    mode === 'edit' && vac
-      ? splitSelectionStages(vac.selectionProcess)
-      : { base: [...DEFAULT_BASE_SELECTION_STAGES] as [string, string], extra: [] };
   return {
     requirementsText: mode === 'edit' && vac ? (vac.requirements || []).join('\n') : '',
-    baseStages: split.base,
-    extraStages: split.extra,
+    selectionStages: mode === 'edit' && vac ? getSelectionStages(vac.selectionProcess) : [...DEFAULT_SELECTION_STAGES],
     newStageText: '',
     measurementRequirements: mode === 'edit' && vac ? (vac.measurementRequirements || []).map((r) => ({ ...r })) : [],
     newSkillName: '',
@@ -127,11 +117,7 @@ export const buildTemplatePayload = (
   contractType: step1.contractType,
   description: step1.description.trim(),
   requirements: step2.requirementsText.split('\n').map((l) => l.trim()).filter(Boolean),
-  selectionProcess: [
-    step2.baseStages[0].trim(),
-    step2.baseStages[1].trim(),
-    ...step2.extraStages.map((s) => s.trim()).filter(Boolean),
-  ],
+  selectionProcess: step2.selectionStages.map((stage) => stage.trim()).filter(Boolean),
   aboutCompany: step1.aboutCompany.trim(),
   aboutCompanyImage: step1.aboutCompanyImage.trim() || DEFAULT_ABOUT_COMPANY_IMAGE,
   benefits: step1.benefitsText.split('\n').map((l) => l.trim()).filter(Boolean),
@@ -167,11 +153,7 @@ export const buildVacancyPayload = (
     aboutCompanyImage: step1.aboutCompanyImage.trim() || DEFAULT_ABOUT_COMPANY_IMAGE,
     description: step1.description.trim(),
     requirements: step2.requirementsText.split('\n').map((l) => l.trim()).filter(Boolean),
-    selectionProcess: [
-      step2.baseStages[0].trim(),
-      step2.baseStages[1].trim(),
-      ...step2.extraStages.map((s) => s.trim()).filter(Boolean),
-    ],
+    selectionProcess: step2.selectionStages.map((stage) => stage.trim()).filter(Boolean),
     benefits: step1.benefitsText.split('\n').map((l) => l.trim()).filter(Boolean),
     requiredDocuments: step1.requiredDocuments.filter((d) => d.name.trim()).map((d) => ({ ...d, name: d.name.trim() })),
     exams: mode === 'edit' && initialVacancy && Array.isArray(initialVacancy.exams) ? initialVacancy.exams : [],

@@ -2,8 +2,18 @@ import React, { useState, useEffect } from 'react';
 import { Vacancy, VacancyExam, ExamQuestion, QuestionType, ExamApplicationMode } from '@/types/recruitment';
 import { BRAND_ASSETS, COMPANY_NAME_ENV } from '@/features/recruitment/data/initialData';
 import {
+  LIKERT_OPTIONS,
+  MINI_IPIP_SCORE_BANDS,
   MINI_IPIP_EXAM,
+  MINI_IPIP_TRAIT_GROUPS,
+  SITUATIONAL_SCORE_BANDS,
   SITUATIONAL_JUDGMENT_EXAM,
+  SJT_OPTION_LABEL,
+  detectPsychometricExamCategory,
+  getMiniIpipTraitForQuestion,
+  getSituationalScoringReference,
+  normalizeSituationalOption,
+  TraitKey,
 } from '@/features/recruitment/data/psychometricEvaluations';
 import {
   ClipboardList,
@@ -65,7 +75,24 @@ export const AdminVacancyExams: React.FC<AdminVacancyExamsProps> = ({
   const [qType, setQType] = useState<QuestionType>('single_choice');
   const [qPoints, setQPoints] = useState<number>(5);
   const [qOptions, setQOptions] = useState<string[]>(['', '']);
-  const [qCorrectIndexes, setQCorrectIndexes] = useState<number[]>([0]);
+  const [qCorrectIndexes, setQCorrectIndexes] = useState<number[]>([]);
+  const validCorrectOptionCount = qCorrectIndexes.filter(
+    (idx) => Number.isInteger(idx) && idx >= 0 && idx < qOptions.length
+  ).length;
+  const editingExam = exams.find((exam) => exam.id === editingExamId);
+  const editingExamCategory = editingExam
+    ? detectPsychometricExamCategory(editingExam)
+    : undefined;
+  const usesMiniIpip = editingExamCategory === 'mini_ipip';
+  const usesSituationalJudgment = editingExamCategory === 'situational_judgment';
+  const usesSpecialScoring = usesMiniIpip || usesSituationalJudgment;
+  const questionsMissingAnswerKey = questions.filter((question) => {
+    if (question.type === 'open_text') return false;
+    if (usesSpecialScoring) return false;
+    return !(question.correctOptionIndexes || []).some(
+      (idx) => Number.isInteger(idx) && idx >= 0 && idx < (question.options?.length || 0)
+    );
+  }).length;
 
   useEffect(() => {
     setEditingExamId(null);
@@ -79,7 +106,7 @@ export const AdminVacancyExams: React.FC<AdminVacancyExamsProps> = ({
     setQType('single_choice');
     setQPoints(5);
     setQOptions(['', '']);
-    setQCorrectIndexes([0]);
+    setQCorrectIndexes([]);
   };
 
   const handleStartNewExam = () => {
@@ -93,11 +120,38 @@ export const AdminVacancyExams: React.FC<AdminVacancyExamsProps> = ({
   };
 
   const handleStartEditExam = (exam: VacancyExam) => {
+    const examCategory = detectPsychometricExamCategory(exam);
     setEditingExamId(exam.id);
     setExamTitle(exam.title);
     setExamDescription(exam.description || '');
     setExamIsEnabled(exam.isEnabled !== false);
-    setQuestions(exam.questions.map((q) => ({ ...q, options: q.options ? [...q.options] : undefined, correctOptionIndexes: q.correctOptionIndexes ? [...q.correctOptionIndexes] : undefined })));
+    setQuestions(
+      exam.questions.map((question) => {
+        const scoringReference =
+          examCategory === 'situational_judgment'
+            ? getSituationalScoringReference(question)
+            : undefined;
+        const bestPoints = scoringReference?.bestPoints ?? question.bestPoints;
+        const worstPoints = scoringReference?.worstPoints ?? question.worstPoints;
+        return {
+          ...question,
+          options: question.options
+            ? [...question.options]
+            : examCategory === 'mini_ipip'
+              ? [...LIKERT_OPTIONS]
+              : undefined,
+          correctOptionIndexes: question.correctOptionIndexes
+            ? [...question.correctOptionIndexes]
+            : undefined,
+          bestPoints: bestPoints ? { ...bestPoints } : undefined,
+          worstPoints: worstPoints ? { ...worstPoints } : undefined,
+          trait:
+            examCategory === 'mini_ipip'
+              ? getMiniIpipTraitForQuestion(question)
+              : question.trait,
+        };
+      })
+    );
     resetQuestionBuilder();
     setNotice(null);
   };
@@ -147,7 +201,12 @@ export const AdminVacancyExams: React.FC<AdminVacancyExamsProps> = ({
     categoryLabel: string
   ) => {
     if (!activeVacancy) return;
-    if (exams.some((exam) => exam.examCategory === template.examCategory)) {
+    if (
+      exams.some(
+        (exam) =>
+          detectPsychometricExamCategory(exam) === template.examCategory
+      )
+    ) {
       setNotice({
         type: 'error',
         text: `${categoryLabel} ya está agregada a esta convocatoria.`,
@@ -185,16 +244,14 @@ export const AdminVacancyExams: React.FC<AdminVacancyExamsProps> = ({
         setQOptions(['', '']);
       }
       if (nextType === 'single_choice') {
-        setQCorrectIndexes((prev) => (prev.length > 0 ? [prev[0]] : [0]));
-      } else if (qCorrectIndexes.length === 0) {
-        setQCorrectIndexes([0]);
+        setQCorrectIndexes((prev) => (prev.length > 0 ? [prev[0]] : []));
       }
     }
   };
 
   const handleToggleCorrectOption = (idx: number) => {
     if (qType === 'single_choice') {
-      setQCorrectIndexes([idx]);
+      setQCorrectIndexes((prev) => (prev.includes(idx) ? [] : [idx]));
     } else {
       setQCorrectIndexes((prev) =>
         prev.includes(idx) ? prev.filter((i) => i !== idx) : [...prev, idx].sort((a, b) => a - b)
@@ -235,14 +292,14 @@ export const AdminVacancyExams: React.FC<AdminVacancyExamsProps> = ({
         setNotice({ type: 'error', text: 'Completa el texto de todas las opciones de respuesta.' });
         return;
       }
-      if (qCorrectIndexes.length === 0) {
+      cleanedCorrect = qCorrectIndexes.filter((idx) => idx >= 0 && idx < cleanedOptions.length);
+      if (cleanedCorrect.length === 0) {
         setNotice({
           type: 'error',
           text: 'Marca al menos una respuesta correcta para la autocalificación.',
         });
         return;
       }
-      cleanedCorrect = qCorrectIndexes.filter((idx) => idx >= 0 && idx < cleanedOptions!.length);
     }
 
     const questionObj: ExamQuestion = {
@@ -269,7 +326,7 @@ export const AdminVacancyExams: React.FC<AdminVacancyExamsProps> = ({
     setQType(q.type);
     setQPoints(q.points);
     setQOptions(q.options && q.options.length >= 2 ? [...q.options] : ['', '']);
-    setQCorrectIndexes(q.correctOptionIndexes ? [...q.correctOptionIndexes] : [0]);
+    setQCorrectIndexes(q.correctOptionIndexes ? [...q.correctOptionIndexes] : []);
   };
 
   const handleRemoveQuestion = (qId: string) => {
@@ -277,6 +334,59 @@ export const AdminVacancyExams: React.FC<AdminVacancyExamsProps> = ({
     if (editingQuestionId === qId) {
       resetQuestionBuilder();
     }
+  };
+
+  const updateSpecialQuestion = (
+    questionId: string,
+    update: (question: ExamQuestion) => ExamQuestion
+  ) => {
+    setQuestions((prev) =>
+      prev.map((question) =>
+        question.id === questionId ? update(question) : question
+      )
+    );
+    setNotice(null);
+  };
+
+  const updateSpecialQuestionText = (questionId: string, text: string) => {
+    updateSpecialQuestion(questionId, (question) => ({ ...question, text }));
+  };
+
+  const updateSpecialOption = (
+    questionId: string,
+    optionIndex: number,
+    optionText: string
+  ) => {
+    updateSpecialQuestion(questionId, (question) => ({
+      ...question,
+      options: question.options?.map((option, index) =>
+        index === optionIndex ? optionText : option
+      ),
+    }));
+  };
+
+  const updateMiniIpipTrait = (questionId: string, trait: TraitKey) => {
+    updateSpecialQuestion(questionId, (question) => ({ ...question, trait }));
+  };
+
+  const updateSituationalPoints = (
+    questionId: string,
+    role: 'best' | 'worst',
+    optionIndex: number,
+    points: number
+  ) => {
+    if (!Number.isInteger(points) || points < 0 || points > 2) return;
+    updateSpecialQuestion(questionId, (question) =>
+      role === 'best'
+        ? {
+            ...question,
+            bestPoints: { ...question.bestPoints, [optionIndex]: points },
+          }
+        : {
+            ...question,
+            worstPoints: { ...question.worstPoints, [optionIndex]: points },
+          }
+    );
   };
 
   const handleSaveExam = (e: React.FormEvent) => {
@@ -292,12 +402,59 @@ export const AdminVacancyExams: React.FC<AdminVacancyExamsProps> = ({
       return;
     }
 
+    if (
+      usesMiniIpip &&
+      questions.some(
+        (question) =>
+          !question.text.trim() ||
+          question.options?.length !== LIKERT_OPTIONS.length ||
+          question.options.some((option) => !option.trim()) ||
+          !MINI_IPIP_TRAIT_GROUPS.some((group) => group.trait === question.trait)
+      )
+    ) {
+      setNotice({
+        type: 'error',
+        text: 'Completa los 20 ítems, sus cinco opciones Likert y el rasgo asignado a cada uno.',
+      });
+      return;
+    }
+
+    if (
+      usesSituationalJudgment &&
+      questions.some((question) => {
+        const configuredBestPoints = question.bestPoints || {};
+        const configuredWorstPoints = question.worstPoints || {};
+        const bestPoints = Object.keys(configuredBestPoints).map(
+          (index) => configuredBestPoints[Number(index)]
+        );
+        const worstPoints = Object.keys(configuredWorstPoints).map(
+          (index) => configuredWorstPoints[Number(index)]
+        );
+        return (
+          !question.text.trim() ||
+          question.options?.length !== 4 ||
+          question.options.some((option) => !normalizeSituationalOption(option).trim()) ||
+          !bestPoints.every((points) => Number.isInteger(points) && points >= 0 && points <= 2) ||
+          !worstPoints.every((points) => Number.isInteger(points) && points >= 0 && points <= 2) ||
+          !bestPoints.some((points) => points > 0) ||
+          !worstPoints.some((points) => points > 0)
+        );
+      })
+    ) {
+      setNotice({
+        type: 'error',
+        text: 'Cada escenario requiere cuatro opciones y al menos una puntuación MEJOR y PEOR válida entre 0 y 2.',
+      });
+      return;
+    }
+
     const examToSave: VacancyExam = {
       id: editingExamId && editingExamId !== 'new' ? editingExamId : 'exam-' + Date.now(),
       title: examTitle.trim(),
       description: examDescription.trim() || undefined,
       questions,
       isEnabled: examIsEnabled,
+      ...(editingExamCategory ? { examCategory: editingExamCategory } : {}),
     };
 
     const updatedExams =
@@ -545,7 +702,19 @@ export const AdminVacancyExams: React.FC<AdminVacancyExamsProps> = ({
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5 sm:gap-6">
               {exams.map((exam, idx) => {
-                const totalPoints = exam.questions.reduce((acc, q) => acc + q.points, 0);
+                const examCategory = detectPsychometricExamCategory(exam);
+                const totalPoints =
+                  examCategory === 'mini_ipip'
+                    ? 100
+                    : examCategory === 'situational_judgment'
+                      ? 20
+                      : exam.questions.reduce((acc, q) => acc + q.points, 0);
+                const questionCountLabel =
+                  examCategory === 'mini_ipip'
+                    ? 'afirmaciones'
+                    : examCategory === 'situational_judgment'
+                      ? 'escenarios'
+                      : 'preguntas';
                 const hasManual = exam.questions.some((q) => q.type === 'open_text');
                 const isExamEnabled = exam.isEnabled !== false;
 
@@ -565,6 +734,16 @@ export const AdminVacancyExams: React.FC<AdminVacancyExamsProps> = ({
                             <span className="text-[10px] font-extrabold uppercase tracking-wider text-red-600">
                               Prueba #{idx + 1}
                             </span>
+                            {examCategory === 'mini_ipip' && (
+                              <span className="rounded bg-sky-100 px-2 py-0.5 text-[10px] font-bold text-sky-800">
+                                Mini-IPIP
+                              </span>
+                            )}
+                            {examCategory === 'situational_judgment' && (
+                              <span className="rounded bg-violet-100 px-2 py-0.5 text-[10px] font-bold text-violet-800">
+                                Juicio situacional
+                              </span>
+                            )}
                             {examAccessMode === 'admin_enabled_only' ? (
                               <span
                                 className={`px-2 py-0.5 rounded text-[10px] font-extrabold uppercase ${
@@ -594,7 +773,7 @@ export const AdminVacancyExams: React.FC<AdminVacancyExamsProps> = ({
 
                       <div className="flex flex-wrap items-center gap-2 pt-1">
                         <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[11px] font-semibold">
-                          {exam.questions.length} pregunta(s)
+                          {exam.questions.length} {questionCountLabel}
                         </span>
                         <span
                           className={`px-2 py-0.5 rounded text-[11px] font-bold ${
@@ -665,7 +844,11 @@ export const AdminVacancyExams: React.FC<AdminVacancyExamsProps> = ({
                             className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
                           >
                             <Pencil className="w-3.5 h-3.5" />
-                            <span>Editar Preguntas</span>
+                            <span>
+                              {examCategory
+                                ? 'Editar plantilla'
+                                : 'Editar Preguntas'}
+                            </span>
                           </button>
                           <button
                             type="button"
@@ -698,8 +881,15 @@ export const AdminVacancyExams: React.FC<AdminVacancyExamsProps> = ({
                 {editingExamId === 'new' ? 'Crear Nueva Prueba' : 'Editar Prueba Existente'}
               </h2>
               <p className="text-xs text-slate-500">
-                Define el título, agrega preguntas de selección o texto abierto y guarda la prueba.
+                {usesSpecialScoring
+                  ? 'Consulta la estructura y las reglas de puntuación de la plantilla; puedes modificar su título e instrucciones.'
+                  : 'Define el título, agrega preguntas de selección o texto abierto y guarda la prueba.'}
               </p>
+              {editingExamId !== 'new' && (
+                <p role="status" className="pt-1 text-[11px] font-semibold text-amber-800">
+                  Editando “{editingExam?.title || examTitle}”. Los cambios quedarán pendientes hasta guardar la prueba.
+                </p>
+              )}
             </div>
             <button
               type="button"
@@ -709,6 +899,77 @@ export const AdminVacancyExams: React.FC<AdminVacancyExamsProps> = ({
               Cancelar
             </button>
           </div>
+
+          {usesMiniIpip && (
+            <section
+              aria-label="Referencia de calificación Mini-IPIP"
+              className="space-y-4 rounded-2xl border border-sky-200 bg-sky-50 p-4 sm:p-5"
+            >
+              <div>
+                <h3 className="text-sm font-extrabold text-sky-950">
+                  Plantilla Mini-IPIP · 20 afirmaciones · escala 1–5
+                </h3>
+                <p className="mt-1 text-xs text-sky-900">
+                  Cada rasgo suma cuatro ítems (rango 4–20); el total de la prueba es sobre 100.
+                </p>
+              </div>
+              <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                {MINI_IPIP_TRAIT_GROUPS.map((group) => (
+                  <div
+                    key={group.trait}
+                    className="rounded-xl border border-sky-200 bg-white p-3 text-xs"
+                  >
+                    <p className="font-extrabold text-slate-900">{group.label}</p>
+                    <p className="mt-1 text-slate-600">
+                      Ítems: {group.itemNumbers.join(', ')}
+                    </p>
+                  </div>
+                ))}
+              </div>
+              <div className="flex flex-wrap gap-2 text-[11px] font-semibold">
+                {MINI_IPIP_SCORE_BANDS.map((band) => (
+                  <span
+                    key={band.band}
+                    className="rounded-lg border border-sky-200 bg-white px-2.5 py-1 text-sky-950"
+                  >
+                    {band.min}–{band.max}: {band.band}
+                  </span>
+                ))}
+              </div>
+              <p className="text-[11px] text-sky-900">
+                Interpretación orientativa; no sustituye una evaluación clínica.
+              </p>
+            </section>
+          )}
+
+          {usesSituationalJudgment && (
+            <section
+              aria-label="Referencia de calificación de juicio situacional"
+              className="space-y-3 rounded-2xl border border-violet-200 bg-violet-50 p-4 sm:p-5"
+            >
+              <div>
+                <h3 className="text-sm font-extrabold text-violet-950">
+                  Plantilla de Juicio Situacional · 5 escenarios · sobre 20 puntos
+                </h3>
+                <p className="mt-1 text-xs text-violet-900">
+                  Cada escenario suma hasta 4 puntos: se califican por separado las selecciones MEJOR y PEOR.
+                </p>
+              </div>
+              <div className="grid gap-2">
+                {SITUATIONAL_SCORE_BANDS.map((band) => (
+                  <div
+                    key={band.min}
+                    className="rounded-xl border border-violet-200 bg-white p-3 text-xs"
+                  >
+                    <p className="font-extrabold text-slate-900">
+                      {band.min}–{band.max}: {band.label}
+                    </p>
+                    <p className="mt-1 text-slate-600">{band.description}</p>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
 
           {/* Exam Title & Description */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
@@ -755,8 +1016,11 @@ export const AdminVacancyExams: React.FC<AdminVacancyExamsProps> = ({
             )}
           </div>
 
-          {/* Question Builder Box */}
-          <div className="bg-slate-50 border border-slate-200 rounded-2xl p-5 sm:p-6 space-y-5">
+          <div
+            className={`bg-slate-50 border border-slate-200 rounded-2xl p-5 sm:p-6 space-y-5 ${
+              usesSpecialScoring ? 'hidden' : ''
+            }`}
+          >
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h3 className="text-xs font-extrabold text-slate-900 uppercase tracking-wider flex items-center gap-2">
                 <Plus className="w-4 h-4 text-red-600" />
@@ -845,6 +1109,27 @@ export const AdminVacancyExams: React.FC<AdminVacancyExamsProps> = ({
                   </button>
                 </div>
 
+                <div
+                  role="status"
+                  aria-live="polite"
+                  className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-[11px] font-semibold ${
+                    validCorrectOptionCount > 0
+                      ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                      : 'border-amber-200 bg-amber-50 text-amber-900'
+                  }`}
+                >
+                  {validCorrectOptionCount > 0 ? (
+                    <CheckCircle2 className="h-4 w-4 shrink-0" />
+                  ) : (
+                    <AlertCircle className="h-4 w-4 shrink-0" />
+                  )}
+                  <span>
+                    {validCorrectOptionCount > 0
+                      ? `${validCorrectOptionCount} respuesta(s) marcada(s) como correcta(s).`
+                      : 'Aún no hay una respuesta correcta marcada; selecciónala antes de agregar la pregunta.'}
+                  </span>
+                </div>
+
                 <div className="space-y-2.5">
                   {qOptions.map((opt, idx) => {
                     const isCorrect = qCorrectIndexes.includes(idx);
@@ -853,6 +1138,7 @@ export const AdminVacancyExams: React.FC<AdminVacancyExamsProps> = ({
                         <button
                           type="button"
                           onClick={() => handleToggleCorrectOption(idx)}
+                          aria-pressed={isCorrect}
                           className={`px-2.5 sm:px-3 py-2 rounded-xl border text-xs font-bold flex items-center gap-1.5 cursor-pointer shrink-0 ${
                             isCorrect
                               ? 'bg-emerald-600 text-white border-emerald-700'
@@ -907,6 +1193,14 @@ export const AdminVacancyExams: React.FC<AdminVacancyExamsProps> = ({
               </div>
             )}
           </div>
+          {usesSpecialScoring && (
+            <div
+              role="status"
+              className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs font-semibold text-slate-700"
+            >
+              Edita los enunciados, opciones y configuraciones de calificación en cada ítem. Se conserva la cantidad y el orden para mantener la escala Mini-IPIP y los escenarios A–D.
+            </div>
+          )}
 
           {/* Questions List in Current Exam */}
           <div className="space-y-4">
@@ -915,9 +1209,24 @@ export const AdminVacancyExams: React.FC<AdminVacancyExamsProps> = ({
                 Preguntas en esta Prueba ({questions.length})
               </h3>
               <span className="text-xs font-bold text-slate-600">
-                Puntaje Total: {questions.reduce((acc, q) => acc + q.points, 0)} pts
+                Puntaje máximo:{' '}
+                {usesMiniIpip
+                  ? 100
+                  : usesSituationalJudgment
+                    ? 20
+                    : questions.reduce((acc, q) => acc + q.points, 0)}{' '}
+                pts
               </span>
             </div>
+            {questionsMissingAnswerKey > 0 && (
+              <div role="status" className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-[11px] font-semibold text-amber-900">
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+                <span>
+                  {questionsMissingAnswerKey} pregunta(s) autocalificable(s) no tiene(n) una respuesta correcta válida marcada.
+                  Edítalas para evitar que queden sin clave de calificación.
+                </span>
+              </div>
+            )}
 
             {questions.length === 0 ? (
               <div className="text-center py-8 border-2 border-dashed border-slate-200 rounded-2xl text-xs text-slate-500">
@@ -925,48 +1234,130 @@ export const AdminVacancyExams: React.FC<AdminVacancyExamsProps> = ({
               </div>
             ) : (
               <div className="space-y-3.5">
-                {questions.map((q, idx) => (
+                {questions.map((q, idx) => {
+                  const markedCorrectCount = (q.correctOptionIndexes || []).filter(
+                    (optionIndex) =>
+                      Number.isInteger(optionIndex) &&
+                      optionIndex >= 0 &&
+                      optionIndex < (q.options?.length || 0)
+                  ).length;
+                  const traitGroup = MINI_IPIP_TRAIT_GROUPS.find(
+                    (group) => group.trait === q.trait
+                  );
+                  return (
                   <div
                     key={q.id}
                     className="bg-slate-50 border border-slate-200 rounded-2xl p-4 sm:p-5 space-y-3"
                   >
                     <div className="flex items-start justify-between gap-3">
-                      <div className="space-y-1">
+                      <div className="min-w-0 flex-1 space-y-1">
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-slate-200 text-slate-800">
-                            {QUESTION_TYPE_LABELS[q.type]}
+                            {usesMiniIpip
+                              ? 'Escala Likert 1–5'
+                              : usesSituationalJudgment
+                                ? 'Juicio situacional · MEJOR / PEOR'
+                                : QUESTION_TYPE_LABELS[q.type]}
                           </span>
                           <span className="text-[10px] font-extrabold px-2 py-0.5 rounded bg-red-100 text-red-700">
-                            {q.points} pts
+                            {usesMiniIpip
+                              ? 'Aporte al rasgo: 1–5'
+                              : usesSituationalJudgment
+                                ? 'Hasta 4 pts'
+                                : `${q.points} pts`}
                           </span>
+                          {q.type !== 'open_text' && (
+                            <span
+                              className={`text-[10px] font-bold px-2 py-0.5 rounded ${
+                                usesSpecialScoring
+                                  ? 'bg-sky-100 text-sky-800'
+                                  : markedCorrectCount > 0
+                                  ? 'bg-emerald-100 text-emerald-800'
+                                  : 'bg-amber-100 text-amber-900'
+                              }`}
+                            >
+                              {usesSpecialScoring
+                                ? 'Calificación especializada'
+                                : markedCorrectCount > 0
+                                ? `${markedCorrectCount} correcta(s) marcada(s)`
+                                : 'Sin respuesta correcta marcada'}
+                            </span>
+                          )}
                         </div>
-                        <p className="text-sm font-bold text-slate-900">
-                          {idx + 1}. {q.text}
-                        </p>
+                        {usesSpecialScoring ? (
+                          <label className="block w-full space-y-1">
+                            <span className="text-[10px] font-bold uppercase text-slate-500">
+                              {usesMiniIpip ? `Ítem ${idx + 1}` : `Escenario ES${idx + 1}`}
+                            </span>
+                            <textarea
+                              rows={usesSituationalJudgment ? 5 : 2}
+                              value={
+                                usesSituationalJudgment
+                                  ? q.text.split('\n\n')[0]
+                                  : q.text
+                              }
+                              onChange={(event) =>
+                                updateSpecialQuestionText(q.id, event.target.value)
+                              }
+                              aria-label={`Enunciado ${idx + 1}`}
+                              className={`w-full resize-y rounded-lg border border-slate-300 bg-white p-2 text-sm font-semibold leading-relaxed text-slate-900 focus:ring-2 focus:ring-red-500 ${
+                                usesSituationalJudgment ? 'min-h-32' : ''
+                              }`}
+                            />
+                          </label>
+                        ) : (
+                          <p className="text-sm font-bold text-slate-900">
+                            {idx + 1}. {q.text}
+                          </p>
+                        )}
+                        {usesMiniIpip && (
+                          <label className="flex flex-wrap items-center gap-2 text-[11px] font-semibold text-sky-800">
+                            <span>Rasgo</span>
+                            <select
+                              value={q.trait || traitGroup?.trait || ''}
+                              onChange={(event) =>
+                                updateMiniIpipTrait(
+                                  q.id,
+                                  event.target.value as TraitKey
+                                )
+                              }
+                              aria-label={`Rasgo del ítem ${idx + 1}`}
+                              className="rounded-lg border border-sky-200 bg-white px-2 py-1 text-slate-800"
+                            >
+                              {MINI_IPIP_TRAIT_GROUPS.map((group) => (
+                                <option key={group.trait} value={group.trait}>
+                                  {group.label}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                        )}
                       </div>
 
-                      <div className="flex items-center gap-1 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => handleEditQuestion(q)}
-                          className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-200 cursor-pointer"
-                          title="Editar pregunta"
-                        >
-                          <Pencil className="w-4 h-4" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveQuestion(q.id)}
-                          className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 cursor-pointer"
-                          title="Eliminar pregunta"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
+                      {!usesSpecialScoring && (
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => handleEditQuestion(q)}
+                            className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-200 cursor-pointer"
+                            title="Editar pregunta"
+                          >
+                            <Pencil className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveQuestion(q.id)}
+                            className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 cursor-pointer"
+                            title="Eliminar pregunta"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      )}
                     </div>
 
-                    {q.options && (
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2">
+                    {q.options && !usesSituationalJudgment && (
+                      <div className={`grid gap-2.5 pt-2 ${usesMiniIpip ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1 sm:grid-cols-2'}`}>
                         {q.options.map((opt, optIdx) => {
                           const isCorrect = q.correctOptionIndexes?.includes(optIdx);
                           return (
@@ -978,19 +1369,122 @@ export const AdminVacancyExams: React.FC<AdminVacancyExamsProps> = ({
                                   : 'bg-white border-slate-200 text-slate-600'
                               }`}
                             >
-                              <span>{opt}</span>
-                              {isCorrect && (
-                                <span className="text-[10px] font-extrabold text-emerald-700 shrink-0">
-                                  ✓ Correcta
-                                </span>
+                              {usesMiniIpip ? (
+                                <>
+                                  <span className="shrink-0 font-extrabold text-sky-800">
+                                    {optIdx + 1}
+                                  </span>
+                                  <input
+                                    type="text"
+                                    value={opt}
+                                    onChange={(event) =>
+                                      updateSpecialOption(
+                                        q.id,
+                                        optIdx,
+                                        event.target.value
+                                      )
+                                    }
+                                    aria-label={`Opción ${optIdx + 1} del ítem ${idx + 1}`}
+                                    className="w-full rounded-md border border-slate-200 bg-white px-2 py-1 text-xs text-slate-800"
+                                  />
+                                </>
+                              ) : (
+                                <>
+                                  <span>{opt}</span>
+                                  {isCorrect && (
+                                    <span className="text-[10px] font-extrabold text-emerald-700 shrink-0">
+                                      ✓ Correcta
+                                    </span>
+                                  )}
+                                </>
                               )}
                             </div>
                           );
                         })}
                       </div>
                     )}
+                    {usesSituationalJudgment && q.options && (
+                      <section
+                        aria-label={`Clave de calificación del escenario ${idx + 1}`}
+                        className="space-y-2 rounded-xl border border-violet-200 bg-violet-50 p-3"
+                      >
+                        <h4 className="text-[11px] font-extrabold uppercase tracking-wide text-violet-950">
+                          Clave de referencia · hasta 4 pts
+                        </h4>
+                        <div className="grid gap-2">
+                          {q.options.map((option, optionIndex) => (
+                            <div
+                              key={optionIndex}
+                              className="space-y-2 rounded-lg border border-violet-100 bg-white px-2.5 py-2 text-[11px]"
+                            >
+                              <label className="flex items-start gap-2">
+                                <strong className="shrink-0 pt-2 text-slate-700">
+                                  {SJT_OPTION_LABEL(optionIndex)}.
+                                </strong>
+                                <textarea
+                                  rows={4}
+                                  value={normalizeSituationalOption(option)}
+                                  onChange={(event) =>
+                                    updateSpecialOption(
+                                      q.id,
+                                      optionIndex,
+                                      event.target.value
+                                    )
+                                  }
+                                  aria-label={`Opción ${SJT_OPTION_LABEL(optionIndex)} del escenario ${idx + 1}`}
+                                  className="min-h-24 w-full resize-y rounded-md border border-slate-200 bg-white px-2 py-2 text-xs leading-relaxed text-slate-800"
+                                />
+                              </label>
+                              <div className="grid grid-cols-2 gap-2">
+                                <label className="flex items-center justify-between gap-2 rounded-md bg-emerald-50 px-2 py-1 font-bold text-emerald-900">
+                                  <span>MEJOR (0–2)</span>
+                                  <input
+                                    type="number"
+                                    min={0}
+                                    max={2}
+                                    step={1}
+                                    value={q.bestPoints?.[optionIndex] ?? 0}
+                                    onChange={(event) =>
+                                      updateSituationalPoints(
+                                        q.id,
+                                        'best',
+                                        optionIndex,
+                                        Number(event.target.value)
+                                      )
+                                    }
+                                    aria-label={`Puntos MEJOR para opción ${SJT_OPTION_LABEL(optionIndex)}, escenario ${idx + 1}`}
+                                    className="w-14 rounded border border-emerald-200 bg-white px-1 py-1 text-center"
+                                  />
+                                </label>
+                                <label className="flex items-center justify-between gap-2 rounded-md bg-rose-50 px-2 py-1 font-bold text-rose-900">
+                                  <span>PEOR (0–2)</span>
+                                  <input
+                                    type="number"
+                                    min={0}
+                                    max={2}
+                                    step={1}
+                                    value={q.worstPoints?.[optionIndex] ?? 0}
+                                    onChange={(event) =>
+                                      updateSituationalPoints(
+                                        q.id,
+                                        'worst',
+                                        optionIndex,
+                                        Number(event.target.value)
+                                      )
+                                    }
+                                    aria-label={`Puntos PEOR para opción ${SJT_OPTION_LABEL(optionIndex)}, escenario ${idx + 1}`}
+                                    className="w-14 rounded border border-rose-200 bg-white px-1 py-1 text-center"
+                                  />
+                                </label>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </section>
+                    )}
                   </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>

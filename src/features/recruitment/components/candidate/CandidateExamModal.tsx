@@ -1,11 +1,19 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { VacancyExam, ExamSubmission, ExamSubmissionAnswer } from '@/types/recruitment';
+import {
+  VacancyExam,
+  ExamSubmission,
+  ExamSubmissionAnswer,
+  QuestionType,
+} from '@/types/recruitment';
 import { BRAND_ASSETS, COMPANY_NAME_ENV } from '@/features/recruitment/data/initialData';
 import {
   LIKERT_OPTIONS,
   calculateMiniIpipScores,
   getSituationalProfileLabel,
   SJT_OPTION_LABEL,
+  detectPsychometricExamCategory,
+  getSituationalScoringReference,
+  normalizeSituationalOption,
 } from '@/features/recruitment/data/psychometricEvaluations';
 import { playTone } from '@/utils/webAudio';
 import {
@@ -80,8 +88,12 @@ export const CandidateExamModal: React.FC<CandidateExamModalProps> = ({
       finalWarnings: number,
       autoSubmitted: boolean
     ): ExamSubmission => {
-      if (currentExam.examCategory === 'mini_ipip') {
-        const traitScores = calculateMiniIpipScores(currentLikert);
+      const currentExamCategory = detectPsychometricExamCategory(currentExam);
+      if (currentExamCategory === 'mini_ipip') {
+        const traitScores = calculateMiniIpipScores(
+          currentLikert,
+          currentExam.questions
+        );
         let totalScore = 0;
         const answers: ExamSubmissionAnswer[] = currentExam.questions.map((q) => {
           const likertValue = currentLikert[q.id] || 0;
@@ -106,16 +118,21 @@ export const CandidateExamModal: React.FC<CandidateExamModalProps> = ({
         };
       }
 
-      if (currentExam.examCategory === 'situational_judgment') {
+      if (currentExamCategory === 'situational_judgment') {
         let totalScore = 0;
         const answers: ExamSubmissionAnswer[] = currentExam.questions.map((q) => {
           const selection = currentSjt[q.id] || {};
           const bestOptionIndex = selection.best;
           const worstOptionIndex = selection.worst;
+          const scoringReference = getSituationalScoringReference(q);
           const bestPoints =
-            bestOptionIndex !== undefined ? q.bestPoints?.[bestOptionIndex] || 0 : 0;
+            bestOptionIndex !== undefined
+              ? scoringReference?.bestPoints[bestOptionIndex] ?? 0
+              : 0;
           const worstPoints =
-            worstOptionIndex !== undefined ? q.worstPoints?.[worstOptionIndex] || 0 : 0;
+            worstOptionIndex !== undefined
+              ? scoringReference?.worstPoints[worstOptionIndex] ?? 0
+              : 0;
           const pointsAwarded = bestPoints + worstPoints;
           totalScore += pointsAwarded;
           return {
@@ -295,9 +312,38 @@ export const CandidateExamModal: React.FC<CandidateExamModalProps> = ({
   }, [isOpen, exam, hasStarted, buildSubmission, onSubmitExam, onClose]);
 
   if (!isOpen || !exam) return null;
+  const examCategory = detectPsychometricExamCategory(exam);
+
+  const isQuestionAnswered = (questionId: string, questionType: QuestionType) => {
+    if (examCategory === 'mini_ipip') {
+      const value = likertValues[questionId];
+      return Number.isInteger(value) && value >= 1 && value <= 5;
+    }
+
+    if (examCategory === 'situational_judgment') {
+      const selection = sjtSelections[questionId];
+      return (
+        selection?.best !== undefined &&
+        selection.worst !== undefined &&
+        selection.best !== selection.worst
+      );
+    }
+
+    if (questionType === 'open_text') return Boolean(textAnswers[questionId]?.trim());
+    return (selectedOptions[questionId] || []).length > 0;
+  };
+  const answeredQuestionCount = exam.questions.filter((question) =>
+    isQuestionAnswered(question.id, question.type)
+  ).length;
+  const totalQuestions = exam.questions.length;
+  const progressPercent = totalQuestions
+    ? Math.round((answeredQuestionCount / totalQuestions) * 100)
+    : 0;
+  const allQuestionsAnswered = totalQuestions > 0 && answeredQuestionCount === totalQuestions;
 
   const handleSingleChoice = (questionId: string, optionIdx: number) => {
     setSelectedOptions((prev) => ({ ...prev, [questionId]: [optionIdx] }));
+    setErrorMsg(null);
   };
 
   const handleMultipleChoice = (questionId: string, optionIdx: number) => {
@@ -308,10 +354,12 @@ export const CandidateExamModal: React.FC<CandidateExamModalProps> = ({
         : [...current, optionIdx].sort((a, b) => a - b);
       return { ...prev, [questionId]: next };
     });
+    setErrorMsg(null);
   };
 
   const handleLikertChoice = (questionId: string, likertValue: number) => {
     setLikertValues((prev) => ({ ...prev, [questionId]: likertValue }));
+    setErrorMsg(null);
   };
 
   const handleSjtChoice = (
@@ -322,31 +370,34 @@ export const CandidateExamModal: React.FC<CandidateExamModalProps> = ({
     setSjtSelections((prev) => {
       const current = prev[questionId] || {};
       if (role === 'best') {
+        const best = current.best === optionIndex ? undefined : optionIndex;
         return {
           ...prev,
           [questionId]: {
             ...current,
-            best: optionIndex,
-            worst: current.worst === optionIndex ? undefined : current.worst,
+            best,
+            worst: current.worst === best ? undefined : current.worst,
           },
         };
       }
+      const worst = current.worst === optionIndex ? undefined : optionIndex;
       return {
         ...prev,
         [questionId]: {
           ...current,
-          worst: optionIndex,
-          best: current.best === optionIndex ? undefined : current.best,
+          worst,
+          best: current.best === worst ? undefined : current.best,
         },
       };
     });
+    setErrorMsg(null);
   };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (hasSubmittedRef.current) return;
 
-    if (exam.examCategory === 'mini_ipip') {
+    if (examCategory === 'mini_ipip') {
       const missing = exam.questions.find(
         (q) => !likertValues[q.id] || likertValues[q.id] < 1 || likertValues[q.id] > 5
       );
@@ -356,7 +407,7 @@ export const CandidateExamModal: React.FC<CandidateExamModalProps> = ({
         );
         return;
       }
-    } else if (exam.examCategory === 'situational_judgment') {
+    } else if (examCategory === 'situational_judgment') {
       const incomplete = exam.questions.find((q) => {
         const selection = sjtSelections[q.id];
         return (
@@ -373,20 +424,20 @@ export const CandidateExamModal: React.FC<CandidateExamModalProps> = ({
         return;
       }
     } else {
-    for (const q of exam.questions) {
-      if (q.type === 'open_text') {
-        if (!textAnswers[q.id]?.trim()) {
-          setErrorMsg('Por favor responde todas las preguntas antes de enviar la prueba.');
-          return;
-        }
-      } else {
-        const picked = selectedOptions[q.id] || [];
-        if (picked.length === 0) {
-          setErrorMsg('Por favor selecciona al menos una opción en cada pregunta.');
-          return;
+      for (const q of exam.questions) {
+        if (q.type === 'open_text') {
+          if (!textAnswers[q.id]?.trim()) {
+            setErrorMsg('Por favor responde todas las preguntas antes de enviar la prueba.');
+            return;
+          }
+        } else {
+          const picked = selectedOptions[q.id] || [];
+          if (picked.length === 0) {
+            setErrorMsg('Por favor selecciona al menos una opción en cada pregunta.');
+            return;
+          }
         }
       }
-    }
     }
 
     hasSubmittedRef.current = true;
@@ -429,7 +480,7 @@ export const CandidateExamModal: React.FC<CandidateExamModalProps> = ({
                   <p className="mt-1 text-sm font-bold text-[#D60000]">{exam.title}</p>
                   <p className="mt-1 text-xs font-medium text-slate-500">
                     {exam.questions.length}{' '}
-                    {exam.examCategory === 'situational_judgment'
+                    {examCategory === 'situational_judgment'
                       ? exam.questions.length === 1 ? 'escenario' : 'escenarios'
                       : exam.questions.length === 1 ? 'pregunta' : 'preguntas'}
                   </p>
@@ -441,9 +492,9 @@ export const CandidateExamModal: React.FC<CandidateExamModalProps> = ({
               <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
                 <h3 className="text-sm font-extrabold text-slate-900">Reglas de la prueba</h3>
                 <p className="mt-2 text-xs leading-relaxed text-slate-700">
-                  {exam.examCategory === 'situational_judgment'
+                  {examCategory === 'situational_judgment'
                     ? 'En cada escenario, selecciona una opción MEJOR y una opción PEOR distintas. No puedes elegir la misma opción para ambas.'
-                    : exam.examCategory === 'mini_ipip'
+                    : examCategory === 'mini_ipip'
                       ? 'Responde cada afirmación usando la escala del 1 al 5. Completa todas las afirmaciones antes de enviar.'
                       : 'Responde todas las preguntas y revisa tus respuestas antes de enviar la evaluación.'}
                 </p>
@@ -526,6 +577,35 @@ export const CandidateExamModal: React.FC<CandidateExamModalProps> = ({
           onSubmit={handleSubmit}
           className="flex-1 overflow-y-auto p-5 sm:p-7 space-y-6 bg-slate-50"
         >
+          <section
+            aria-label="Progreso de respuestas"
+            aria-live="polite"
+            className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-extrabold text-slate-800">Progreso de respuestas</span>
+              <span className={`text-xs font-bold ${allQuestionsAnswered ? 'text-emerald-700' : 'text-amber-700'}`}>
+                {allQuestionsAnswered ? 'Completa' : `Pendientes: ${totalQuestions - answeredQuestionCount}`}
+              </span>
+              <span className="text-xs font-extrabold text-slate-700">
+                {answeredQuestionCount} / {totalQuestions} respondidas
+              </span>
+            </div>
+            <div
+              className="mt-3 h-2 overflow-hidden rounded-full bg-slate-100"
+              role="progressbar"
+              aria-valuemin={0}
+              aria-valuemax={totalQuestions}
+              aria-valuenow={answeredQuestionCount}
+              aria-label={`${answeredQuestionCount} de ${totalQuestions} preguntas respondidas`}
+            >
+              <div
+                className={`h-full rounded-full transition-all ${allQuestionsAnswered ? 'bg-emerald-600' : 'bg-[#D60000]'}`}
+                style={{ width: `${progressPercent}%` }}
+              />
+            </div>
+          </section>
+
           {/* Warning Alert Banner for Warnings 1 & 2 */}
           {warningsCount > 0 && warningsCount < MAX_WARNINGS && (
             <div
@@ -558,24 +638,34 @@ export const CandidateExamModal: React.FC<CandidateExamModalProps> = ({
             </div>
           )}
 
-          {exam.examCategory === 'mini_ipip' &&
+          {examCategory === 'mini_ipip' &&
             exam.questions.map((q, idx) => {
               const selectedValue = likertValues[q.id];
+              const isAnswered = isQuestionAnswered(q.id, q.type);
+              const likertOptions =
+                q.options?.length === LIKERT_OPTIONS.length
+                  ? q.options
+                  : LIKERT_OPTIONS;
               return (
                 <div
                   key={q.id}
                   className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 space-y-4 shadow-xs"
                 >
                   <div className="space-y-1">
-                    <span className="inline-block px-2.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-bold uppercase">
-                      Escala Likert 1–5
-                    </span>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="inline-block px-2.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-bold uppercase">
+                        Escala Likert 1–5
+                      </span>
+                      <span className={`text-[10px] font-extrabold ${isAnswered ? 'text-emerald-700' : 'text-amber-700'}`}>
+                        {isAnswered ? `Respondida · ${selectedValue}/5` : 'Pendiente'}
+                      </span>
+                    </div>
                     <h3 className="text-sm font-bold text-slate-900 leading-relaxed">
                       {idx + 1}. {q.text}
                     </h3>
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-5 gap-2">
-                    {LIKERT_OPTIONS.map((label, optionIndex) => {
+                    {likertOptions.map((label, optionIndex) => {
                       const value = optionIndex + 1;
                       const checked = selectedValue === value;
                       return (
@@ -583,6 +673,8 @@ export const CandidateExamModal: React.FC<CandidateExamModalProps> = ({
                           key={value}
                           type="button"
                           onClick={() => handleLikertChoice(q.id, value)}
+                          aria-pressed={checked}
+                          aria-label={`${value}: ${label}`}
                           className={`min-h-16 px-2 py-2.5 rounded-xl border text-[10px] sm:text-[11px] font-bold flex flex-col items-center justify-center gap-1.5 transition-all cursor-pointer ${
                             checked
                               ? 'bg-red-50 border-[#D60000] text-red-950'
@@ -608,20 +700,26 @@ export const CandidateExamModal: React.FC<CandidateExamModalProps> = ({
               );
             })}
 
-          {exam.examCategory === 'situational_judgment' &&
+          {examCategory === 'situational_judgment' &&
             exam.questions.map((q, idx) => {
               const selection = sjtSelections[q.id] || {};
+              const isAnswered = isQuestionAnswered(q.id, q.type);
               return (
                 <div
                   key={q.id}
                   className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 space-y-4 shadow-xs"
                 >
                   <div className="space-y-1.5">
-                    <span className="inline-block px-2.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-bold uppercase">
-                      Mejor / Peor
-                    </span>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="inline-block px-2.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-bold uppercase">
+                        Escenario {idx + 1} · Mejor / Peor
+                      </span>
+                      <span className={`text-[10px] font-extrabold ${isAnswered ? 'text-emerald-700' : 'text-amber-700'}`}>
+                        {isAnswered ? 'Respondido' : 'Pendiente'}
+                      </span>
+                    </div>
                     <h3 className="text-sm font-bold text-slate-900 leading-relaxed">
-                      {idx + 1}. {q.text.split('\n\n')[0]}
+                      {q.text.split('\n\n')[0]}
                     </h3>
                   </div>
                   <div className="space-y-2">
@@ -631,48 +729,73 @@ export const CandidateExamModal: React.FC<CandidateExamModalProps> = ({
                       return (
                         <div
                           key={optionIndex}
-                          className="grid grid-cols-1 lg:grid-cols-[1fr_auto_auto] items-stretch gap-2 p-2.5 rounded-xl border border-slate-200 bg-slate-50"
+                          className={`grid grid-cols-1 lg:grid-cols-[1fr_auto_auto] items-stretch gap-2 p-2.5 rounded-xl border ${
+                            isBest
+                              ? 'border-emerald-300 bg-emerald-50'
+                              : isWorst
+                                ? 'border-red-300 bg-red-50'
+                                : 'border-slate-200 bg-slate-50'
+                          }`}
                         >
-                          <span className="text-xs text-slate-800 font-semibold leading-relaxed self-center">
-                            {option}
-                          </span>
+                          <div className="flex items-start gap-2.5 text-xs text-slate-800 font-semibold leading-relaxed self-center">
+                            <span className="rounded-md bg-white px-2 py-0.5 text-[10px] font-extrabold text-slate-600 border border-slate-200 shrink-0">
+                              {SJT_OPTION_LABEL(optionIndex)}
+                            </span>
+                            <span>{normalizeSituationalOption(option)}</span>
+                          </div>
                           <button
                             type="button"
                             onClick={() => handleSjtChoice(q.id, 'best', optionIndex)}
-                            className={`px-3 py-2 rounded-lg text-[11px] font-extrabold border cursor-pointer ${
+                            disabled={isWorst}
+                            aria-pressed={isBest}
+                            title={isWorst ? 'Desmarca PEOR en esta opción antes de elegirla como MEJOR.' : undefined}
+                            className={`px-3 py-2 rounded-lg text-[11px] font-extrabold border transition-colors ${
                               isBest
                                 ? 'bg-emerald-600 border-emerald-600 text-white'
-                                : 'bg-white border-emerald-300 text-emerald-800'
+                                : isWorst
+                                  ? 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed'
+                                  : 'bg-white border-emerald-300 text-emerald-800 hover:bg-emerald-50 cursor-pointer'
                             }`}
                           >
-                            MEJOR
+                            {isBest ? '✓ MEJOR' : 'Marcar MEJOR'}
                           </button>
                           <button
                             type="button"
                             onClick={() => handleSjtChoice(q.id, 'worst', optionIndex)}
-                            className={`px-3 py-2 rounded-lg text-[11px] font-extrabold border cursor-pointer ${
+                            disabled={isBest}
+                            aria-pressed={isWorst}
+                            title={isBest ? 'Desmarca MEJOR en esta opción antes de elegirla como PEOR.' : undefined}
+                            className={`px-3 py-2 rounded-lg text-[11px] font-extrabold border transition-colors ${
                               isWorst
                                 ? 'bg-[#D60000] border-[#D60000] text-white'
-                                : 'bg-white border-red-300 text-red-700'
+                                : isBest
+                                  ? 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed'
+                                  : 'bg-white border-red-300 text-red-700 hover:bg-red-50 cursor-pointer'
                             }`}
                           >
-                            PEOR
+                            {isWorst ? '✓ PEOR' : 'Marcar PEOR'}
                           </button>
                         </div>
                       );
                     })}
                   </div>
-                  <div className="text-[11px] font-semibold text-slate-500">
-                    Seleccionada como MEJOR: {selection.best !== undefined ? SJT_OPTION_LABEL(selection.best) : '—'} ·
-                    {' '}PEOR: {selection.worst !== undefined ? SJT_OPTION_LABEL(selection.worst) : '—'}
+                  <div aria-live="polite" className="flex flex-wrap items-center gap-2 text-[11px] font-semibold">
+                    <span className="rounded-lg bg-emerald-50 px-2.5 py-1 text-emerald-800 border border-emerald-200">
+                      MEJOR: {selection.best !== undefined ? SJT_OPTION_LABEL(selection.best) : 'Pendiente'}
+                    </span>
+                    <span className="rounded-lg bg-red-50 px-2.5 py-1 text-red-800 border border-red-200">
+                      PEOR: {selection.worst !== undefined ? SJT_OPTION_LABEL(selection.worst) : 'Pendiente'}
+                    </span>
+                    <span className="text-slate-500">Una opción no puede ocupar ambos roles.</span>
                   </div>
                 </div>
               );
             })}
 
-          {(exam.examCategory === undefined || exam.examCategory === 'standard') &&
+          {!examCategory &&
           exam.questions.map((q, idx) => {
             const picked = selectedOptions[q.id] || [];
+            const isAnswered = isQuestionAnswered(q.id, q.type);
 
             return (
               <div
@@ -687,6 +810,9 @@ export const CandidateExamModal: React.FC<CandidateExamModalProps> = ({
                       ? 'Selección múltiple'
                       : 'Respuesta abierta'}
                   </span>
+                  <span className={`ml-2 text-[10px] font-extrabold ${isAnswered ? 'text-emerald-700' : 'text-amber-700'}`}>
+                    {isAnswered ? 'Respondida' : 'Pendiente'}
+                  </span>
                   <h3 className="text-sm font-bold text-slate-900 leading-relaxed">
                     {idx + 1}. {q.text}
                   </h3>
@@ -696,20 +822,27 @@ export const CandidateExamModal: React.FC<CandidateExamModalProps> = ({
                   <textarea
                     rows={4}
                     value={textAnswers[q.id] || ''}
-                    onChange={(e) =>
-                      setTextAnswers((prev) => ({ ...prev, [q.id]: e.target.value }))
-                    }
+                    onChange={(e) => {
+                      setTextAnswers((prev) => ({ ...prev, [q.id]: e.target.value }));
+                      setErrorMsg(null);
+                    }}
                     placeholder="Escribe aquí tu respuesta detallada..."
                     className="w-full p-3.5 bg-slate-50 border border-slate-300 rounded-xl text-xs text-slate-900 focus:ring-2 focus:ring-red-500 focus:bg-white"
                   />
                 ) : (
-                  <div className="space-y-2.5">
+                  <div
+                    className="space-y-2.5"
+                    role={q.type === 'single_choice' ? 'radiogroup' : 'group'}
+                    aria-label={`Opciones de la pregunta ${idx + 1}`}
+                  >
                     {(q.options || []).map((opt, optIdx) => {
                       const isChecked = picked.includes(optIdx);
                       return (
                         <button
                           key={optIdx}
                           type="button"
+                          aria-pressed={isChecked}
+                          aria-label={`${isChecked ? 'Seleccionada: ' : ''}${opt}`}
                           onClick={() =>
                             q.type === 'single_choice'
                               ? handleSingleChoice(q.id, optIdx)
@@ -745,17 +878,24 @@ export const CandidateExamModal: React.FC<CandidateExamModalProps> = ({
 
         {/* Fixed Footer (Exit disabled during exam) */}
         <div className="shrink-0 px-5 sm:px-7 py-4 sm:py-5 bg-white border-t border-slate-200 flex flex-wrap items-center justify-between gap-3 sm:gap-4">
-          <span className="text-[11px] font-semibold text-slate-500">
-            No abandones esta ventana hasta finalizar ({warningsCount}/{MAX_WARNINGS} advertencias).
-          </span>
+          <div className="space-y-1">
+            <p className="text-[11px] font-bold text-slate-700">
+              {answeredQuestionCount}/{totalQuestions} preguntas respondidas
+            </p>
+            <p className="text-[10px] font-semibold text-slate-500">
+              No abandones esta ventana hasta finalizar ({warningsCount}/{MAX_WARNINGS} advertencias).
+            </p>
+          </div>
 
           <button
             type="submit"
             form="candidate-exam-form"
-            className="px-6 py-2.5 rounded-xl text-xs font-extrabold bg-[#D60000] hover:bg-red-700 text-white shadow-md flex items-center gap-2 cursor-pointer shrink-0"
+            disabled={!allQuestionsAnswered}
+            title={!allQuestionsAnswered ? 'Completa todas las respuestas antes de enviar.' : undefined}
+            className="px-6 py-2.5 rounded-xl text-xs font-extrabold bg-[#D60000] hover:bg-red-700 text-white shadow-md flex items-center gap-2 cursor-pointer shrink-0 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-[#D60000]"
           >
             <Send className="w-4 h-4" />
-            <span>Enviar Respuestas</span>
+            <span>{allQuestionsAnswered ? 'Enviar Respuestas' : 'Completa todas las respuestas'}</span>
           </button>
         </div>
           </>

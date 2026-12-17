@@ -16,9 +16,12 @@ export const DEFAULT_ABOUT_COMPANY_IMAGE = BRAND_ASSETS.aboutImage;
 
 export const DEFAULT_ABOUT_COMPANY = `En ${COMPANY_NAME_ENV} somos especialistas en ingeniería geotécnica, estabilización de taludes, perforación diamantina, cimentaciones profundas e infraestructura de alta complejidad. Nuestro equipo multidisciplinario combina rigor técnico en campo, equipamiento moderno y los más altos estándares de seguridad y calidad en cada proyecto.`;
 
-export const DEFAULT_BASE_SELECTION_STAGES: [string, string] = [
+export const DEFAULT_SELECTION_STAGES: string[] = [
   'Postulación en plataforma',
   'Revisión de CV y Récord de Notas',
+  'Revisión de evaluación técnica y medición de habilidades (0–5)',
+  'Entrevista con TI / Jefatura',
+  'Validación final y selección',
 ];
 
 export const DEFAULT_REQUIRED_DOCUMENTS: RequiredDocument[] = [
@@ -75,7 +78,7 @@ Serás responsable de coordinar con los equipos de ingeniería civil, contratist
       'Inglés técnico intermedio-avanzado (lectura de especificaciones técnicas).',
     ],
     selectionProcess: [
-      ...DEFAULT_BASE_SELECTION_STAGES,
+      ...DEFAULT_SELECTION_STAGES.slice(0, 2),
       'Evaluación técnica práctica (Análisis de datos y diseño en MapInfo).',
       'Entrevista técnica con Liderazgo de Área y Recursos Humanos.',
       'Entrevista final de ajuste cultural y propuesta económica.',
@@ -212,7 +215,7 @@ Serás responsable de coordinar con los equipos de ingeniería civil, contratist
       'Dominio avanzado de MS Project, Primavera P6 y Excel.',
     ],
     selectionProcess: [
-      ...DEFAULT_BASE_SELECTION_STAGES,
+      ...DEFAULT_SELECTION_STAGES.slice(0, 2),
       'Entrevista psicológica y técnica.',
       'Examen médico ocupacional para trabajo en altura.',
     ],
@@ -280,7 +283,7 @@ export const INITIAL_VACANCY_TEMPLATES: VacancyTemplate[] = [
       'Manejo de herramientas analíticas y reportes de gestión.',
     ],
     selectionProcess: [
-      ...DEFAULT_BASE_SELECTION_STAGES,
+      ...DEFAULT_SELECTION_STAGES.slice(0, 2),
       'Entrevista técnica con el área usuaria.',
       'Entrevista con RR. HH. y propuesta económica.',
     ],

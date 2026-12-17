@@ -13,7 +13,7 @@ import {
   StepOneState,
   StepTwoState,
   cloneDefaultDocuments,
-  splitSelectionStages,
+  getSelectionStages,
   createInitialStep1,
   createInitialStep2,
   buildTemplatePayload,
@@ -69,7 +69,7 @@ export const AdminVacancyCreator: React.FC<AdminVacancyCreatorProps> = ({
   const patchStep2 = (patch: Partial<StepTwoState>) => setStep2((prev) => ({ ...prev, ...patch }));
 
   const hasInvalidDocumentName = step1.requiredDocuments.some((d) => !d.name.trim());
-  const hasInvalidStageName = step2.baseStages.some((s) => !s.trim()) || step2.extraStages.some((s) => !s.trim());
+  const hasValidSelectionStage = step2.selectionStages.some((stage) => stage.trim());
   const isStep1Valid = Boolean(
     step1.title.trim() && step1.companyName.trim() && step1.area.trim() && step1.location.trim() && step1.description.trim() && !hasInvalidDocumentName
   );
@@ -78,7 +78,7 @@ export const AdminVacancyCreator: React.FC<AdminVacancyCreatorProps> = ({
     setSelectedTemplateId(templateId);
     const tpl = templates.find((t) => t.id === templateId);
     if (!tpl) return;
-    const split = splitSelectionStages(tpl.selectionProcess);
+    const selectionStages = getSelectionStages(tpl.selectionProcess);
     patchStep1({
       title: tpl.title ?? '',
       ...(tpl.companyName !== undefined ? { companyName: tpl.companyName } : {}),
@@ -97,8 +97,7 @@ export const AdminVacancyCreator: React.FC<AdminVacancyCreatorProps> = ({
     });
     patchStep2({
       requirementsText: (tpl.requirements || []).join('\n'),
-      baseStages: split.base,
-      extraStages: split.extra,
+      selectionStages,
       measurementRequirements: (tpl.measurementRequirements || []).map((req, idx) => ({
         ...req,
         id: `req-tpl-${Date.now()}-${idx}`,
@@ -115,6 +114,10 @@ export const AdminVacancyCreator: React.FC<AdminVacancyCreatorProps> = ({
   const handleUpdateExistingTemplate = () => {
     const existing = templates.find((t) => t.id === selectedTemplateId);
     if (!existing || !onUpdateTemplate) return;
+    if (!hasValidSelectionStage) {
+      setFormNotice({ type: 'error', text: 'Incluye al menos una etapa con nombre o descripción antes de guardar la plantilla.' });
+      return;
+    }
     const updatedTemplate = buildTemplatePayload(existing.name, step1, step2, existing);
     onUpdateTemplate(updatedTemplate);
     setFormNotice({
@@ -124,6 +127,10 @@ export const AdminVacancyCreator: React.FC<AdminVacancyCreatorProps> = ({
   };
 
   const handleConfirmSaveTemplate = () => {
+    if (!hasValidSelectionStage) {
+      setFormNotice({ type: 'error', text: 'Incluye al menos una etapa con nombre o descripción antes de guardar la plantilla.' });
+      return;
+    }
     const cleanName = templateNameInput.trim();
     if (!cleanName) {
       setFormNotice({ type: 'error', text: 'Ingresa un nombre para identificar la plantilla antes de guardarla.' });
@@ -156,9 +163,9 @@ export const AdminVacancyCreator: React.FC<AdminVacancyCreatorProps> = ({
       setFormNotice({ type: 'error', text: 'Por favor completa todos los campos obligatorios del Paso 1.' });
       return;
     }
-    if (!step2.requirementsText.trim() || hasInvalidStageName) {
+    if (!step2.requirementsText.trim() || !hasValidSelectionStage) {
       setShowErrors(true);
-      setFormNotice({ type: 'error', text: 'Completa los requisitos del candidato y verifica que ninguna etapa tenga nombre vacío.' });
+      setFormNotice({ type: 'error', text: 'Completa los requisitos del candidato y asegúrate de incluir al menos una etapa con nombre o descripción.' });
       return;
     }
     if (step2.measurementRequirements.length === 0) {

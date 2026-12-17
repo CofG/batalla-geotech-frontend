@@ -1,4 +1,4 @@
-import { ExamQuestion, VacancyExam } from '@/types/recruitment';
+import { ExamCategory, ExamQuestion, VacancyExam } from '@/types/recruitment';
 
 export const LIKERT_OPTIONS = [
   'Totalmente en desacuerdo',
@@ -47,6 +47,73 @@ const MINI_IPIP_ITEMS: Array<{ id: string; text: string; trait: TraitKey }> = [
   { id: 'mini-20', text: 'Me preocupo por los sentimientos de los demás.', trait: 'agreeableness' },
 ];
 
+type PsychometricExamCategory = Extract<
+  ExamCategory,
+  'mini_ipip' | 'situational_judgment'
+>;
+
+const normalizeTemplateText = (value: string) =>
+  value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/^\d+[\.\)]\s*/, '')
+    .trim();
+
+const MINI_IPIP_ITEM_TEXTS = new Set(
+  MINI_IPIP_ITEMS.map((item) => normalizeTemplateText(item.text))
+);
+
+export function detectPsychometricExamCategory(
+  exam: Pick<VacancyExam, 'id' | 'title' | 'examCategory' | 'questions'>
+): PsychometricExamCategory | undefined {
+  if (
+    exam.examCategory === 'mini_ipip' ||
+    exam.examCategory === 'situational_judgment'
+  ) {
+    return exam.examCategory;
+  }
+
+  const templateIdentity = normalizeTemplateText(`${exam.id} ${exam.title}`);
+  if (/mini[-\s]?ipip/.test(templateIdentity)) return 'mini_ipip';
+  if (
+    templateIdentity.includes('juicio situacional') ||
+    templateIdentity.includes('situational judgment')
+  ) {
+    return 'situational_judgment';
+  }
+
+  const isMiniIpipStructure =
+    exam.questions.length === 20 &&
+    exam.questions.every(
+      (question) =>
+        question.type === 'single_choice' &&
+        question.options?.length === LIKERT_OPTIONS.length
+    ) &&
+    (exam.questions.every((question) =>
+      MINI_IPIP_ITEM_TEXTS.has(normalizeTemplateText(question.text))
+    ) ||
+      exam.questions.every((question) => /^mini-(?:[1-9]|1\d|20)$/i.test(question.id)) ||
+      MINI_IPIP_TRAIT_GROUPS.every(
+        (group) =>
+          exam.questions.filter((question) => question.trait === group.trait).length === 4
+      ));
+  if (isMiniIpipStructure) return 'mini_ipip';
+
+  const isSituationalJudgmentStructure =
+    exam.questions.length === 5 &&
+    exam.questions.every(
+      (question) =>
+        question.options?.length === 4 &&
+        (/^es[1-5]$/i.test(question.id) ||
+          /\bES[1-5]\s*[-:]/i.test(question.text) ||
+          (question.bestPoints !== undefined && question.worstPoints !== undefined))
+    );
+  if (isSituationalJudgmentStructure) return 'situational_judgment';
+
+  return undefined;
+}
+
 export const MINI_IPIP_EXAM: VacancyExam = {
   id: 'exam-mini-ipip',
   examCategory: 'mini_ipip',
@@ -71,10 +138,69 @@ const TRAIT_LABELS: Record<TraitKey, string> = {
   agreeableness: 'Amabilidad',
 };
 
+const TRAIT_ORDER: TraitKey[] = [
+  'neuroticism',
+  'extraversion',
+  'conscientiousness',
+  'openness',
+  'agreeableness',
+];
+
+export const MINI_IPIP_TRAIT_GROUPS = TRAIT_ORDER.map((trait) => ({
+  trait,
+  label: TRAIT_LABELS[trait],
+  itemNumbers: MINI_IPIP_ITEMS
+    .filter((item) => item.trait === trait)
+    .map((item) => Number(item.id.slice('mini-'.length))),
+}));
+
+export function getMiniIpipTraitForQuestion(
+  question: ExamQuestion
+): TraitKey | undefined {
+  if (question.trait) return question.trait;
+  const item = MINI_IPIP_ITEMS.find(
+    (candidate) =>
+      candidate.id === question.id ||
+      normalizeTemplateText(candidate.text) === normalizeTemplateText(question.text)
+  );
+  return item?.trait;
+}
+
+export const MINI_IPIP_SCORE_BANDS = [
+  { min: 4, max: 8, band: 'Bajo' },
+  { min: 9, max: 14, band: 'Medio' },
+  { min: 15, max: 20, band: 'Alto' },
+] as const;
+
+export const SITUATIONAL_SCORE_BANDS = [
+  {
+    min: 15,
+    max: 20,
+    label: 'Alto criterio situacional',
+    description:
+      'Responde con asertividad, transparencia, orden operativo y buen manejo de límites o ambigüedad en la mayoría de escenarios.',
+  },
+  {
+    min: 9,
+    max: 14,
+    label: 'Criterio intermedio / mixto',
+    description:
+      'Acertó en varios escenarios, pero muestra vacíos puntuales; conviene profundizar en entrevista.',
+  },
+  {
+    min: 0,
+    max: 8,
+    label: 'Riesgo / baja alineación',
+    description:
+      'Tiende a respuestas reactivas, poco transparentes o que generan fricción o retrabajo operativo.',
+  },
+] as const;
+
 function getBand(score: number): 'Bajo' | 'Medio' | 'Alto' {
-  if (score <= 8) return 'Bajo';
-  if (score <= 14) return 'Medio';
-  return 'Alto';
+  const scoreBand = MINI_IPIP_SCORE_BANDS.find(
+    (band) => score >= band.min && score <= band.max
+  );
+  return scoreBand?.band || (score < 9 ? 'Bajo' : 'Alto');
 }
 
 function getTraitInterpretation(trait: TraitKey, band: 'Bajo' | 'Medio' | 'Alto'): string {
@@ -109,22 +235,16 @@ function getTraitInterpretation(trait: TraitKey, band: 'Bajo' | 'Medio' | 'Alto'
 }
 
 export function calculateMiniIpipScores(
-  likertValues: Record<string, number>
+  likertValues: Record<string, number>,
+  questions: ExamQuestion[] = MINI_IPIP_EXAM.questions
 ): TraitScore[] {
-  const traits: TraitKey[] = [
-    'neuroticism',
-    'extraversion',
-    'conscientiousness',
-    'openness',
-    'agreeableness',
-  ];
-
-  return traits.map((trait) => {
-    const items = MINI_IPIP_ITEMS.filter((item) => item.trait === trait);
-    const score = items.reduce(
-      (sum, item) => sum + (likertValues[item.id] || 0),
-      0
-    );
+  return TRAIT_ORDER.map((trait) => {
+    const score = questions.reduce((sum, question) => {
+      const questionTrait = getMiniIpipTraitForQuestion(question);
+      return questionTrait === trait
+        ? sum + (likertValues[question.id] || 0)
+        : sum;
+    }, 0);
     const band = getBand(score);
     return {
       trait,
@@ -151,7 +271,7 @@ function situationalQuestion(
     id,
     text: `${context}\n\n${text}`,
     type: 'single_choice',
-    options,
+    options: options.map(normalizeSituationalOption),
     points: 4,
     bestPoints,
     worstPoints,
@@ -233,17 +353,67 @@ export const SITUATIONAL_JUDGMENT_EXAM: VacancyExam = {
   ],
 };
 
+export interface SituationalScoringReference {
+  bestPoints: Record<number, number>;
+  worstPoints: Record<number, number>;
+}
+
+export function getSituationalScoringReference(
+  question: ExamQuestion
+): SituationalScoringReference | undefined {
+  const scenarioNumber = `${question.id} ${question.text}`.match(/\bES([1-5])\b/i)?.[1];
+  const templateQuestion = scenarioNumber
+    ? SITUATIONAL_JUDGMENT_EXAM.questions.find(
+        (candidate) => candidate.id === `es${scenarioNumber}`
+      )
+    : undefined;
+
+  if (templateQuestion?.bestPoints && templateQuestion.worstPoints) {
+    return {
+      bestPoints: hasPositivePoints(question.bestPoints)
+        ? question.bestPoints!
+        : templateQuestion.bestPoints,
+      worstPoints: hasPositivePoints(question.worstPoints)
+        ? question.worstPoints!
+        : templateQuestion.worstPoints,
+    };
+  }
+
+  if (question.bestPoints || question.worstPoints) {
+    return {
+      bestPoints: question.bestPoints || {},
+      worstPoints: question.worstPoints || {},
+    };
+  }
+
+  return undefined;
+}
+
+function hasPositivePoints(points?: Record<number, number>): points is Record<number, number> {
+  return Boolean(points && Object.values(points).some((value) => value > 0));
+}
+
 export const PSYCHOMETRIC_EXAM_TEMPLATES: VacancyExam[] = [
   MINI_IPIP_EXAM,
   SITUATIONAL_JUDGMENT_EXAM,
 ];
 
 export function getSituationalProfileLabel(score: number): string {
-  if (score >= 15) return 'Alto criterio situacional';
-  if (score >= 9) return 'Criterio intermedio / mixto';
-  return 'Riesgo / baja alineación';
+  const scoreBand = SITUATIONAL_SCORE_BANDS.find(
+    (band) => score >= band.min && score <= band.max
+  );
+  return (
+    scoreBand?.label ||
+    (score > SITUATIONAL_SCORE_BANDS[0].max
+      ? SITUATIONAL_SCORE_BANDS[0].label
+      : SITUATIONAL_SCORE_BANDS[2].label)
+  );
 }
 
 export function SJT_OPTION_LABEL(index: number): string {
   return SJT_OPTIONS[index] || '';
+}
+
+export function normalizeSituationalOption(option: string): string {
+  return option.replace(/^[A-D]:\s*/i, '');
 }
