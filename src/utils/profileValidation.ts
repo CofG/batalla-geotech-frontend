@@ -1,4 +1,4 @@
-import type { CandidateProfile } from '../types/recruitment.ts';
+import type { CandidateProfile } from '@/types/recruitment.ts';
 
 /**
  * Checks whether a candidate profile has every mandatory field completed.
