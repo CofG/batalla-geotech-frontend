@@ -1,8 +1,20 @@
 import React, { useEffect, useState } from 'react';
-import { JobApplication, Vacancy, ExamSubmission, DocumentReviewStatus } from '@/types/recruitment';
+import {
+  JobApplication,
+  Vacancy,
+  ExamSubmission,
+  DocumentReviewStatus,
+  ExamQuestion,
+} from '@/types/recruitment';
 import { BRAND_ASSETS, COMPANY_NAME_ENV } from '@/features/recruitment/data/initialData';
 import { ApplicationStageProgress } from '@/features/recruitment/components/admin/applications/ApplicationStageProgress';
 import { ApplicationDocumentsReview } from '@/features/recruitment/components/admin/applications/ApplicationDocumentsReview';
+import {
+  calculateMiniIpipScores,
+  detectPsychometricExamCategory,
+  MINI_IPIP_EXAM,
+  MINI_IPIP_TRAIT_GROUPS,
+} from '@/features/recruitment/data/psychometricEvaluations';
 import {
   X,
   ClipboardList,
@@ -153,17 +165,77 @@ export const ApplicationDetailModal: React.FC<ApplicationDetailModalProps> = ({
             <div className="space-y-3">
               {examSubmissions.map((sub) => {
                 const examDef = activeVacancy?.exams?.find((e) => e.id === sub.examId);
+                const isMiniIpip =
+                  detectPsychometricExamCategory({
+                    id: examDef?.id ?? sub.examId,
+                    title: examDef?.title ?? sub.examTitle,
+                    examCategory: examDef?.examCategory,
+                    questions: examDef?.questions ?? [],
+                  }) === 'mini_ipip';
+                const maxSubmissionScore = isMiniIpip ? 100 : sub.maxScore;
+                const miniIpipQuestions: ExamQuestion[] =
+                  examDef?.questions.length ? examDef.questions : MINI_IPIP_EXAM.questions;
+                const miniIpipAnswers = new Map(
+                  sub.answers.map((answer) => [answer.questionId, answer])
+                );
+                const miniIpipValues: Record<string, number> = {};
+                miniIpipQuestions.forEach((question, index) => {
+                  const answer =
+                    miniIpipAnswers.get(question.id) ??
+                    (!examDef?.questions.length ? sub.answers[index] : undefined);
+                  const selectedIndex = answer?.selectedOptionIndexes?.[0];
+                  miniIpipValues[question.id] =
+                    answer?.likertValue ??
+                    (answer && answer.pointsAwarded > 0
+                      ? answer.pointsAwarded
+                      : selectedIndex !== undefined
+                        ? selectedIndex + 1
+                        : 0);
+                });
+                const traitScores = isMiniIpip
+                  ? calculateMiniIpipScores(miniIpipValues, miniIpipQuestions)
+                  : sub.traitScores;
                 const isExpanded = expandedExamIds.includes(sub.examId);
                 const status = sub.autoSubmittedByWarnings
                   ? 'Cierre automático'
                   : sub.needsManualReview
                     ? 'Pendiente'
                     : 'Calificada';
-                const handleScoreChange = (questionId: string, rawVal: number, maxPts: number) => {
+                const handleScoreChange = (
+                  questionId: string,
+                  rawVal: number,
+                  maxPts: number,
+                  minPts = 0
+                ) => {
                   if (!onUpdateExamSubmission) return;
-                  const clamped = Math.max(0, Math.min(maxPts, Number.isNaN(rawVal) ? 0 : rawVal));
-                  const updatedAnswers = sub.answers.map((a) => (a.questionId === questionId ? { ...a, pointsAwarded: clamped } : a));
-                  onUpdateExamSubmission(application.id, { ...sub, answers: updatedAnswers, totalScore: updatedAnswers.reduce((s, a) => s + a.pointsAwarded, 0) });
+                  const scoreValue = Number.isNaN(rawVal) ? minPts : rawVal;
+                  const clamped = Math.max(
+                    minPts,
+                    Math.min(maxPts, isMiniIpip ? Math.round(scoreValue) : scoreValue)
+                  );
+                  const updatedAnswers = sub.answers.map((answer) =>
+                    answer.questionId === questionId
+                      ? {
+                          ...answer,
+                          pointsAwarded: clamped,
+                          ...(isMiniIpip
+                            ? {
+                                likertValue: clamped,
+                                selectedOptionIndexes: [clamped - 1],
+                              }
+                            : {}),
+                        }
+                      : answer
+                  );
+                  onUpdateExamSubmission(application.id, {
+                    ...sub,
+                    answers: updatedAnswers,
+                    maxScore: maxSubmissionScore,
+                    totalScore: updatedAnswers.reduce(
+                      (score, answer) => score + answer.pointsAwarded,
+                      0
+                    ),
+                  });
                 };
                 return (
                   <section key={sub.examId} className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
@@ -187,7 +259,7 @@ export const ApplicationDetailModal: React.FC<ApplicationDetailModalProps> = ({
                         </span>
                         <span className="mt-1.5 flex flex-wrap items-center gap-2">
                           <span className="text-[11px] font-bold text-slate-600">
-                            {sub.totalScore} / {sub.maxScore} pts
+                            {sub.totalScore} / {maxSubmissionScore} pts
                           </span>
                           <span
                             className={`rounded px-2 py-0.5 text-[10px] font-bold ${
@@ -217,7 +289,7 @@ export const ApplicationDetailModal: React.FC<ApplicationDetailModalProps> = ({
                       <div>
                         <h4 className="text-sm font-extrabold text-slate-900">{sub.examTitle}</h4>
                         <div className="flex flex-wrap items-center gap-2 mt-1">
-                          <span className="text-[11px] text-slate-500">Nota actual: <strong className="text-slate-900">{sub.totalScore} / {sub.maxScore}</strong> pts</span>
+                          <span className="text-[11px] text-slate-500">Nota actual: <strong className="text-slate-900">{sub.totalScore} / {maxSubmissionScore}</strong> pts</span>
                           {((sub.warningsCount ?? 0) > 0 || sub.autoSubmittedByWarnings) && (
                             <span className="px-2 py-0.5 rounded bg-red-50 text-[#D60000] border border-red-200 text-[10px] font-bold">
                               {sub.autoSubmittedByWarnings ? `Cierre automático (${sub.warningsCount ?? 3}/3 advertencias)` : `${sub.warningsCount} advertencia(s) de salida`}
@@ -236,11 +308,11 @@ export const ApplicationDetailModal: React.FC<ApplicationDetailModalProps> = ({
                             )}
                           </>
                         ) : (
-                          <span className="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800 border border-emerald-300 text-[11px] font-bold flex items-center gap-1"><CheckCircle2 className="w-3.5 h-3.5" /><span>Calificada ({sub.totalScore}/{sub.maxScore})</span></span>
+                          <span className="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800 border border-emerald-300 text-[11px] font-bold flex items-center gap-1"><CheckCircle2 className="w-3.5 h-3.5" /><span>Calificada ({sub.totalScore}/{maxSubmissionScore})</span></span>
                         )}
                       </div>
                     </div>
-                    {sub.traitScores && sub.traitScores.length > 0 && (
+                    {traitScores && traitScores.length > 0 && (
                       <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-3">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <h5 className="text-xs font-extrabold text-slate-900">
@@ -250,36 +322,51 @@ export const ApplicationDetailModal: React.FC<ApplicationDetailModalProps> = ({
                             Referencial, no clínico
                           </span>
                         </div>
+                        {isMiniIpip && (
+                          <p className="text-[10px] text-slate-600">
+                            Rango por rasgo: 4–20 · Bajo: 4–8 · Medio: 9–14 · Alto: 15–20
+                          </p>
+                        )}
                         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-                          {sub.traitScores.map((trait) => (
-                            <div
-                              key={trait.trait}
-                              className="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-1.5"
-                            >
-                              <div className="flex items-center justify-between gap-2">
-                                <span className="text-xs font-extrabold text-slate-900">
-                                  {trait.label}
-                                </span>
-                                <span
-                                  className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                                    trait.band === 'Alto'
-                                      ? 'bg-emerald-100 text-emerald-800'
-                                      : trait.band === 'Medio'
-                                      ? 'bg-amber-100 text-amber-800'
-                                      : 'bg-slate-200 text-slate-700'
-                                  }`}
-                                >
-                                  {trait.band}
-                                </span>
+                          {traitScores.map((trait) => {
+                            const itemNumbers = MINI_IPIP_TRAIT_GROUPS.find(
+                              (group) => group.trait === trait.trait
+                            )?.itemNumbers;
+                            return (
+                              <div
+                                key={trait.trait}
+                                className="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-1.5"
+                              >
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="text-xs font-extrabold text-slate-900">
+                                    {trait.label}
+                                  </span>
+                                  <span
+                                    className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                                      trait.band === 'Alto'
+                                        ? 'bg-emerald-100 text-emerald-800'
+                                        : trait.band === 'Medio'
+                                          ? 'bg-amber-100 text-amber-800'
+                                          : 'bg-slate-200 text-slate-700'
+                                    }`}
+                                  >
+                                    {trait.band}
+                                  </span>
+                                </div>
+                                {isMiniIpip && itemNumbers && (
+                                  <p className="text-[10px] text-slate-500">
+                                    Ítems: {itemNumbers.join(', ')}
+                                  </p>
+                                )}
+                                <p className="text-sm font-extrabold text-slate-800">
+                                  {trait.score} / {trait.maxScore}
+                                </p>
+                                <p className="text-[10px] leading-relaxed text-slate-600">
+                                  {trait.interpretation}
+                                </p>
                               </div>
-                              <p className="text-sm font-extrabold text-slate-800">
-                                {trait.score} / {trait.maxScore}
-                              </p>
-                              <p className="text-[10px] leading-relaxed text-slate-600">
-                                {trait.interpretation}
-                              </p>
-                            </div>
-                          ))}
+                            );
+                          })}
                         </div>
                       </div>
                     )}
@@ -306,21 +393,28 @@ export const ApplicationDetailModal: React.FC<ApplicationDetailModalProps> = ({
                     <div className="space-y-3">
                       {sub.answers.map((ans, qIdx) => {
                         const qDef = examDef?.questions.find((q) => q.id === ans.questionId);
-                        const maxPts = qDef?.points ?? Math.max(ans.pointsAwarded, 10);
+                        const maxPts = isMiniIpip
+                          ? 5
+                          : qDef?.points ?? Math.max(ans.pointsAwarded, 10);
                         const isOpenText = qDef?.type === 'open_text' || ans.textAnswer !== undefined;
+                        const minPts = isMiniIpip ? 1 : 0;
                         return (
                           <div key={ans.questionId} className="bg-white border border-slate-200 rounded-xl p-4 space-y-3">
                             <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
                               <div className="space-y-1 flex-1">
                                 <div className="flex items-center gap-1.5">
                                   <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">{isOpenText ? 'Respuesta Abierta' : qDef?.type === 'multiple_choice' ? 'Selección Múltiple' : 'Selección Única'}</span>
-                                  <span className="text-[10px] font-bold text-slate-400">Máx: {maxPts} pts</span>
+                                  <span className="text-[10px] font-bold text-slate-400">
+                                    {isMiniIpip
+                                      ? `Máx: ${maxPts} (escala 1–5)`
+                                      : `Máx: ${maxPts} pts`}
+                                  </span>
                                 </div>
                                 <p className="text-xs font-bold text-slate-900">{qIdx + 1}. {qDef?.text || `Pregunta ${ans.questionId}`}</p>
                               </div>
                               <div className="flex items-center gap-1.5 shrink-0 bg-slate-50 px-2.5 py-1.5 rounded-lg border border-slate-200">
                                 <label className="text-[10px] font-bold text-slate-500 uppercase">Puntaje:</label>
-                                <input type="number" min={0} max={maxPts} value={ans.pointsAwarded} onChange={(e) => handleScoreChange(ans.questionId, Number(e.target.value), maxPts)} className="w-14 px-2 py-1 text-xs font-extrabold text-center bg-white border border-slate-300 rounded-md text-slate-900 focus:ring-2 focus:ring-red-500" />
+                                <input type="number" min={minPts} max={maxPts} value={ans.pointsAwarded} onChange={(e) => handleScoreChange(ans.questionId, Number(e.target.value), maxPts, minPts)} className="w-14 px-2 py-1 text-xs font-extrabold text-center bg-white border border-slate-300 rounded-md text-slate-900 focus:ring-2 focus:ring-red-500" />
                                 <span className="text-xs font-bold text-slate-500">/ {maxPts}</span>
                               </div>
                             </div>
@@ -354,10 +448,32 @@ export const ApplicationDetailModal: React.FC<ApplicationDetailModalProps> = ({
                                 {qDef.options.map((opt, optIdx) => {
                                   const selected = ans.selectedOptionIndexes?.includes(optIdx);
                                   const correct = qDef.correctOptionIndexes?.includes(optIdx);
+                                  const optionStyle = isMiniIpip
+                                    ? selected
+                                      ? 'bg-slate-100 border-slate-300 text-slate-900 font-semibold'
+                                      : 'bg-slate-50 border-slate-200 text-slate-500'
+                                    : selected && correct
+                                      ? 'bg-emerald-50 border-emerald-300 text-emerald-900 font-bold'
+                                      : selected && !correct
+                                        ? 'bg-red-50 border-red-300 text-red-800 font-semibold'
+                                        : correct
+                                          ? 'bg-emerald-50/40 border-emerald-200 text-emerald-800'
+                                          : 'bg-slate-50 border-slate-200 text-slate-500';
+                                  const optionLabel = isMiniIpip
+                                    ? selected
+                                      ? `Seleccionada · ${optIdx + 1}`
+                                      : ''
+                                    : selected && correct
+                                      ? '✓ Marcada'
+                                      : selected
+                                        ? '✗ Marcada'
+                                        : correct
+                                          ? 'Correcta'
+                                          : '';
                                   return (
-                                    <div key={optIdx} className={`px-2.5 py-1 rounded-lg text-[11px] border flex items-center justify-between gap-1 ${selected && correct ? 'bg-emerald-50 border-emerald-300 text-emerald-900 font-bold' : selected && !correct ? 'bg-red-50 border-red-300 text-red-800 font-semibold' : correct ? 'bg-emerald-50/40 border-emerald-200 text-emerald-800' : 'bg-slate-50 border-slate-200 text-slate-500'}`}>
+                                    <div key={optIdx} className={`px-2.5 py-1 rounded-lg text-[11px] border flex items-center justify-between gap-1 ${optionStyle}`}>
                                       <span className="truncate">{opt}</span>
-                                      <span className="text-[10px] shrink-0">{selected && correct ? '✓ Marcada' : selected ? '✗ Marcada' : correct ? 'Correcta' : ''}</span>
+                                      <span className="text-[10px] shrink-0">{optionLabel}</span>
                                     </div>
                                   );
                                 })}
