@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { CheckCircle2, AlertCircle, UserCheck, Loader2 } from 'lucide-react';
 import { BRAND_ASSETS, COMPANY_NAME_ENV } from '@/features/recruitment/data/initialData';
+import { JobApplication } from '@/types/recruitment';
 import { useRecruitmentState } from '@/features/recruitment/hooks/useRecruitmentState';
 import { isCandidateProfileComplete } from '@/services/authService';
 import { Navbar, NavTab } from '@/components/Navbar';
@@ -51,6 +52,7 @@ export default function App() {
     handleReviewCandidateDocument,
     handleResubmitCandidateDocument,
     handleLoginUser,
+    refreshApplicationsForVacancy,
   } = useRecruitmentState();
 
   const [activeTab, setActiveTab] = useState<NavTab>('public');
@@ -111,21 +113,65 @@ export default function App() {
     setIsProfileModalOpen(true);
   };
 
-  const handleStartApplicationFlow = () => {
-    if (existingApplication?.status === 'Descartado') {
-      showToast('Tu postulación ha finalizado (Descartado) y no permite nuevas acciones.');
-      return;
-    }
-    if (selectedVacancy?.status === 'cerrada') {
-      showToast('Esta convocatoria está cerrada y no acepta nuevas postulaciones.');
-      return;
-    }
+  const routeToExistingApplication = (application: JobApplication) => {
+    setIsWizardOpen(false);
+    setIsProfileModalOpen(false);
+    setPendingApplyAfterAuth(false);
+    setPendingApplyAfterProfile(false);
+    setActiveTab('public');
+    setPublicViewMode('detail');
+    setSelectedVacancyId(application.vacancyId);
+    showToast(
+      application.status === 'Descartado'
+        ? 'Tu postulación ya finalizó (Descartado).'
+        : 'Ya estás postulado. Te dirigimos a la convocatoria para continuar con Evaluaciones Técnicas.'
+    );
+  };
+
+  const refreshAndRouteToExistingApplication = async (
+    userId: string,
+    vacancyId: string
+  ): Promise<boolean> => {
+    const vacancyApplications = await refreshApplicationsForVacancy(vacancyId);
+    const existingVacancyApplication = vacancyApplications.find(
+      (application) =>
+        application.candidateId === userId && application.vacancyId === vacancyId
+    );
+    if (!existingVacancyApplication) return false;
+
+    routeToExistingApplication(existingVacancyApplication);
+    return true;
+  };
+
+  const handleStartApplicationFlow = async () => {
+    if (!selectedVacancy) return;
     if (!currentUser) {
       openAuthModal('login', true);
       return;
     }
     if (currentUser.role !== 'candidate') {
       showToast('Las cuentas de Empresa / TI no pueden postular a convocatorias.');
+      return;
+    }
+    try {
+      if (
+        await refreshAndRouteToExistingApplication(
+          currentUser.id,
+          selectedVacancy.id
+        )
+      ) {
+        return;
+      }
+    } catch (error) {
+      showToast(
+        error instanceof Error
+          ? error.message
+          : 'No se pudo verificar tu postulación. Inténtalo nuevamente.'
+      );
+      return;
+    }
+    if (selectedVacancy.status === 'cerrada') {
+      showToast('Esta convocatoria está cerrada y no acepta nuevas postulaciones.');
       return;
     }
     if (!isProfileComplete) {
@@ -446,7 +492,29 @@ export default function App() {
           }
 
           setActiveTab('public');
-          if (shouldApply && publicViewMode === 'detail' && selectedVacancy?.status !== 'cerrada') {
+          if (shouldApply && publicViewMode === 'detail' && selectedVacancy) {
+            try {
+              if (
+                await refreshAndRouteToExistingApplication(
+                  user.id,
+                  selectedVacancy.id
+                )
+              ) {
+                return;
+              }
+            } catch (error) {
+              showToast(
+                error instanceof Error
+                  ? error.message
+                  : 'No se pudo verificar tu postulación. Inténtalo nuevamente.'
+              );
+              return;
+            }
+            if (selectedVacancy.status === 'cerrada') {
+              showToast('Esta convocatoria está cerrada y no acepta nuevas postulaciones.');
+              return;
+            }
+
             const profileIsReady =
               !isNewCandidate && isCandidateProfileComplete(loadedProfile);
             if (!profileIsReady) {
@@ -477,8 +545,29 @@ export default function App() {
               setIsProfileModalOpen(false);
               const shouldApply = pendingApplyAfterProfile;
               setPendingApplyAfterProfile(false);
-              if (shouldApply && selectedVacancy && selectedVacancy.status !== 'cerrada') {
-                setIsWizardOpen(true);
+              if (shouldApply && selectedVacancy) {
+                if (!currentUser) return;
+                try {
+                  if (
+                    await refreshAndRouteToExistingApplication(
+                      currentUser.id,
+                      selectedVacancy.id
+                    )
+                  ) {
+                    return;
+                  }
+                  if (selectedVacancy.status === 'cerrada') {
+                    showToast('Esta convocatoria está cerrada y no acepta nuevas postulaciones.');
+                    return;
+                  }
+                  setIsWizardOpen(true);
+                } catch (err) {
+                  showToast(
+                    err instanceof Error
+                      ? err.message
+                      : 'No se pudo verificar tu postulación. Inténtalo nuevamente.'
+                  );
+                }
               }
             } catch (err) {
               showToast(

@@ -12,21 +12,111 @@ interface CandidateNotification {
 }
 
 interface CandidateNotificationsProps {
+  userId: string;
   applications: JobApplication[];
   vacancies: Vacancy[];
+  onReadStateChange?: (
+    state: CandidateNotificationReadState
+  ) => Promise<void>;
+}
+
+export interface CandidateNotificationReadState {
+  userId: string;
+  readIds: string[];
+  readAllBefore: number;
+}
+
+interface StoredCandidateNotificationReadState {
+  readIds: string[];
+  readAllBefore: number;
+  createdAtById: Record<string, number>;
 }
 
 const NOTIFICATION_LIMIT = 10;
+const EMPTY_READ_STATE: StoredCandidateNotificationReadState = {
+  readIds: [],
+  readAllBefore: 0,
+  createdAtById: {},
+};
+
+const loadReadState = (storageKey: string): StoredCandidateNotificationReadState => {
+  try {
+    const stored = window.localStorage.getItem(storageKey);
+    if (!stored) return EMPTY_READ_STATE;
+
+    const parsed: Partial<StoredCandidateNotificationReadState> = JSON.parse(stored);
+    const createdAtById =
+      parsed.createdAtById && typeof parsed.createdAtById === 'object'
+        ? Object.fromEntries(
+            Object.entries(parsed.createdAtById).filter(
+              ([, timestamp]) =>
+                typeof timestamp === 'number' && Number.isFinite(timestamp)
+            )
+          )
+        : {};
+
+    return {
+      readIds: Array.isArray(parsed.readIds)
+        ? parsed.readIds.filter((id): id is string => typeof id === 'string')
+        : [],
+      readAllBefore:
+        typeof parsed.readAllBefore === 'number' &&
+        Number.isFinite(parsed.readAllBefore)
+          ? parsed.readAllBefore
+          : 0,
+      createdAtById,
+    };
+  } catch (error) {
+    console.error('No se pudo cargar el estado de lectura de notificaciones.', error);
+    return EMPTY_READ_STATE;
+  }
+};
+
+const saveReadState = (
+  storageKey: string,
+  state: StoredCandidateNotificationReadState
+) => {
+  try {
+    window.localStorage.setItem(storageKey, JSON.stringify(state));
+  } catch (error) {
+    console.error('No se pudo guardar el estado de lectura de notificaciones.', error);
+  }
+};
 
 export const CandidateNotifications: React.FC<CandidateNotificationsProps> = ({
+  userId,
   applications,
   vacancies,
+  onReadStateChange,
 }) => {
   const [notifications, setNotifications] = useState<CandidateNotification[]>([]);
   const [isOpen, setIsOpen] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState(true);
   const seenNotificationIds = useRef(new Set<string>());
-  const simulatedNoticeCount = useRef(0);
+  const storageKey = `candidate-notification-read-state:${encodeURIComponent(userId)}`;
+  const [readState, setReadState] = useState(() => loadReadState(storageKey));
+
+  const persistReadState = (nextState: StoredCandidateNotificationReadState) => {
+    setReadState(nextState);
+    saveReadState(storageKey, nextState);
+  };
+
+  const syncReadState = (nextState: StoredCandidateNotificationReadState) => {
+    if (!onReadStateChange) return;
+
+    const request: CandidateNotificationReadState = {
+      userId,
+      readIds: nextState.readIds,
+      readAllBefore: nextState.readAllBefore,
+    };
+    try {
+      void onReadStateChange(request).catch((error: unknown) => {
+        console.error('No se pudo sincronizar la lectura de notificaciones.', error);
+      });
+    } catch (error) {
+      console.error('No se pudo sincronizar la lectura de notificaciones.', error);
+    }
+  };
 
   useEffect(() => {
     const incoming: Omit<CandidateNotification, 'createdAt' | 'isRead'>[] = [];
@@ -65,45 +155,66 @@ export const CandidateNotifications: React.FC<CandidateNotificationsProps> = ({
     if (newNotifications.length === 0) return;
 
     newNotifications.forEach((item) => seenNotificationIds.current.add(item.id));
+    const nextCreatedAtById = { ...readState.createdAtById };
+    const readIds = new Set(readState.readIds);
+    const now = Date.now();
+    const resolvedNotifications = newNotifications.map((item) => {
+      const createdAt =
+        nextCreatedAtById[item.id] ??
+        Math.max(now, readState.readAllBefore + 1);
+      nextCreatedAtById[item.id] = createdAt;
+      return {
+        ...item,
+        createdAt: new Date(createdAt),
+        isRead: readIds.has(item.id) || createdAt <= readState.readAllBefore,
+      };
+    });
+    const nextReadState = {
+      ...readState,
+      createdAtById: nextCreatedAtById,
+    };
+    setReadState(nextReadState);
+    saveReadState(storageKey, nextReadState);
     setNotifications((current) =>
-      [
-        ...newNotifications.map((item) => ({
-          ...item,
-          createdAt: new Date(),
-          isRead: false,
-        })),
-        ...current,
-      ].slice(0, NOTIFICATION_LIMIT)
+      [...resolvedNotifications, ...current].slice(0, NOTIFICATION_LIMIT)
     );
     if (soundEnabled) {
       playTone({ frequency: 740, durationSeconds: 0.14, volume: 0.08 });
     }
-  }, [applications, vacancies, soundEnabled]);
+  }, [applications, vacancies, soundEnabled, readState, storageKey]);
 
   const unreadCount = notifications.filter((notification) => !notification.isRead).length;
 
   const markAsRead = (id: string) => {
+    const nextReadState = {
+      ...readState,
+      readIds: [...new Set([...readState.readIds, id])],
+    };
+    persistReadState(nextReadState);
     setNotifications((current) =>
       current.map((notification) =>
         notification.id === id ? { ...notification, isRead: true } : notification
       )
     );
+    syncReadState(nextReadState);
   };
 
-  const addDemoNotification = () => {
-    simulatedNoticeCount.current += 1;
-    const notification: CandidateNotification = {
-      id: `demo:${Date.now()}:${simulatedNoticeCount.current}`,
-      title: 'Aviso de demostración',
-      message: 'Este es un aviso de prueba de BATALLA GEOTECH.',
-      createdAt: new Date(),
-      isRead: false,
+  const markAllAsRead = () => {
+    const nextReadState = {
+      ...readState,
+      readIds: [
+        ...new Set([
+          ...readState.readIds,
+          ...notifications.map((notification) => notification.id),
+        ]),
+      ],
+      readAllBefore: Date.now(),
     };
-    setNotifications((current) => [notification, ...current].slice(0, NOTIFICATION_LIMIT));
-    if (soundEnabled) {
-      playTone({ frequency: 740, durationSeconds: 0.14, volume: 0.08 });
-    }
-    setIsOpen(true);
+    persistReadState(nextReadState);
+    setNotifications((current) =>
+      current.map((notification) => ({ ...notification, isRead: true }))
+    );
+    syncReadState(nextReadState);
   };
 
   return (
@@ -137,9 +248,7 @@ export const CandidateNotifications: React.FC<CandidateNotificationsProps> = ({
             </div>
             <button
               type="button"
-              onClick={() => setNotifications((current) =>
-                current.map((notification) => ({ ...notification, isRead: true }))
-              )}
+              onClick={markAllAsRead}
               disabled={unreadCount === 0}
               className="text-[11px] font-bold text-[#D60000] hover:underline disabled:text-slate-400 disabled:no-underline disabled:cursor-not-allowed cursor-pointer"
             >
@@ -189,13 +298,6 @@ export const CandidateNotifications: React.FC<CandidateNotificationsProps> = ({
           </div>
 
           <div className="flex items-center justify-between gap-2 border-t border-slate-100 bg-slate-50 px-3 py-2.5">
-            <button
-              type="button"
-              onClick={addDemoNotification}
-              className="rounded-lg border border-red-200 bg-white px-2.5 py-1.5 text-[11px] font-bold text-[#D60000] hover:bg-red-50 cursor-pointer"
-            >
-              Simular aviso
-            </button>
             <button
               type="button"
               onClick={() => setSoundEnabled((enabled) => !enabled)}

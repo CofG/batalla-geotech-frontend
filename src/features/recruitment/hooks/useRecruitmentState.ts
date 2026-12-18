@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import {
   Vacancy,
   JobApplication,
@@ -34,6 +34,8 @@ export function useRecruitmentState() {
   const [currentUser, setCurrentUser] = useState<User | null>(null);
   const [candidateProfile, setCandidateProfile] = useState<CandidateProfile | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const applicationRequestsInProgress = useRef(new Set<string>());
+  const submittedApplicationKeys = useRef(new Set<string>());
 
   const currentRole: UserRole = currentUser ? currentUser.role : 'candidate';
   const canManageCompany = Boolean(
@@ -81,6 +83,21 @@ export function useRecruitmentState() {
       );
     }
   }, [showToast]);
+
+  const refreshApplicationsForVacancy = useCallback(
+    async (vacancyId: string): Promise<JobApplication[]> => {
+      const vacancyApplications = await recruitmentService.fetchApplications(vacancyId);
+      const refreshedApplications = vacancyApplications.filter(
+        (application) => application.vacancyId === vacancyId
+      );
+      setApplications((current) => [
+        ...current.filter((application) => application.vacancyId !== vacancyId),
+        ...refreshedApplications,
+      ]);
+      return refreshedApplications;
+    },
+    []
+  );
 
   // Initial hydration from Express + PostgreSQL
   useEffect(() => {
@@ -140,6 +157,8 @@ export function useRecruitmentState() {
 
   const handleLogout = useCallback(async () => {
     await authService.logout();
+    applicationRequestsInProgress.current.clear();
+    submittedApplicationKeys.current.clear();
     setCurrentUser(null);
     setCandidateProfile(null);
     setApplications([]);
@@ -408,9 +427,46 @@ export function useRecruitmentState() {
       showToast('Debes iniciar sesión como postulante para enviar tu postulación.');
       return;
     }
+    const applicationKey = `${currentUser.id}:${newApp.vacancyId}`;
+    if (
+      applications.some(
+        (application) =>
+          application.candidateId === currentUser.id &&
+          application.vacancyId === newApp.vacancyId
+      ) ||
+      submittedApplicationKeys.current.has(applicationKey)
+    ) {
+      showToast('Ya estás postulado a esta convocatoria.');
+      return;
+    }
+    if (applicationRequestsInProgress.current.has(applicationKey)) return;
+
+    applicationRequestsInProgress.current.add(applicationKey);
     try {
+      const refreshedApplications = await refreshApplicationsForVacancy(
+        newApp.vacancyId
+      );
+      if (
+        refreshedApplications.some(
+          (application) => application.candidateId === currentUser.id
+        )
+      ) {
+        submittedApplicationKeys.current.add(applicationKey);
+        showToast('Ya estás postulado a esta convocatoria.');
+        return;
+      }
+
       const created = await recruitmentService.createApplication(newApp);
-      setApplications((prev) => [created, ...prev]);
+      submittedApplicationKeys.current.add(applicationKey);
+      setApplications((prev) =>
+        prev.some(
+          (application) =>
+            application.candidateId === created.candidateId &&
+            application.vacancyId === created.vacancyId
+        )
+          ? prev
+          : [created, ...prev]
+      );
       const p = created.candidateProfile;
       setCandidateProfile({
         id: p.id,
@@ -435,14 +491,24 @@ export function useRecruitmentState() {
       );
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'No se pudo enviar tu postulación.');
+    } finally {
+      applicationRequestsInProgress.current.delete(applicationKey);
     }
   };
 
   const handleWithdrawApplication = async (appId: string) => {
     if (!currentUser || currentUser.role !== 'candidate') return;
+    const applicationToWithdraw = applications.find(
+      (application) => application.id === appId
+    );
     try {
       await recruitmentService.deleteApplication(appId);
       setApplications((prev) => prev.filter((a) => a.id !== appId));
+      if (applicationToWithdraw) {
+        submittedApplicationKeys.current.delete(
+          `${currentUser.id}:${applicationToWithdraw.vacancyId}`
+        );
+      }
       showToast('Has retirado tu postulación correctamente.');
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'No se pudo retirar la postulación.');
@@ -547,6 +613,7 @@ export function useRecruitmentState() {
     handleUpdateTemplate,
     handleDeleteTemplate,
     handleSubmitApplication,
+    refreshApplicationsForVacancy,
     handleWithdrawApplication,
     handleUpdateAppStatus,
     handleUpdateAppStage,

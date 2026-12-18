@@ -76,6 +76,9 @@ export const ApplicationWizardModal: React.FC<ApplicationWizardModalProps> = ({
   // Step C: Technical Filter Scores State (map requirement id -> score 0-5, empty until selected)
   const [skillRatings, setSkillRatings] = useState<Record<string, number>>({});
   const [showMissingRatings, setShowMissingRatings] = useState(false);
+  const uploadingDocIdsRef = useRef(new Set<string>());
+  const submissionInProgressRef = useRef(false);
+  const flowSessionRef = useRef(0);
 
   const requiredDocumentsList =
     vacancy.requiredDocuments && vacancy.requiredDocuments.length > 0
@@ -88,6 +91,8 @@ export const ApplicationWizardModal: React.FC<ApplicationWizardModalProps> = ({
   useEffect(() => {
     if (!isOpen) {
       lastInitKeyRef.current = null;
+      submissionInProgressRef.current = false;
+      flowSessionRef.current += 1;
       return;
     }
 
@@ -99,6 +104,9 @@ export const ApplicationWizardModal: React.FC<ApplicationWizardModalProps> = ({
 
     setErrorBanner(null);
     setUploadedDocsById({});
+    setUploadingDocId(null);
+    submissionInProgressRef.current = false;
+    flowSessionRef.current += 1;
 
     if (currentUser) {
       const nameParts = currentUser.fullName
@@ -142,28 +150,38 @@ export const ApplicationWizardModal: React.FC<ApplicationWizardModalProps> = ({
   };
 
   const handleFileUpload = async (docId: string, docName: string, file: File) => {
+    if (uploadingDocIdsRef.current.has(docId)) return;
+    uploadingDocIdsRef.current.add(docId);
+    const flowSession = flowSessionRef.current;
     setUploadingDocId(docId);
     setErrorBanner(null);
     try {
       const result = await uploadDocumentToStorage(file);
-      setUploadedDocsById((prev) => ({
-        ...prev,
-        [docId]: {
-          documentId: docId,
-          documentName: docName,
-          fileName: result.fileName,
-          fileSize: result.fileSize,
-          fileUrl: result.fileUrl,
-          storageProvider: result.storageProvider,
-          status: 'Pendiente de revisión',
-        },
-      }));
+      if (flowSession === flowSessionRef.current) {
+        setUploadedDocsById((prev) => ({
+          ...prev,
+          [docId]: {
+            documentId: docId,
+            documentName: docName,
+            fileName: result.fileName,
+            fileSize: result.fileSize,
+            fileUrl: result.fileUrl,
+            storageProvider: result.storageProvider,
+            status: 'Pendiente de revisión',
+          },
+        }));
+      }
     } catch (err) {
-      setErrorBanner(
-        err instanceof Error ? err.message : 'No se pudo procesar el archivo seleccionado.'
-      );
+      if (flowSession === flowSessionRef.current) {
+        setErrorBanner(
+          err instanceof Error ? err.message : 'No se pudo procesar el archivo seleccionado.'
+        );
+      }
     } finally {
-      setUploadingDocId(null);
+      uploadingDocIdsRef.current.delete(docId);
+      if (flowSession === flowSessionRef.current) {
+        setUploadingDocId(null);
+      }
     }
   };
 
@@ -298,17 +316,23 @@ export const ApplicationWizardModal: React.FC<ApplicationWizardModalProps> = ({
   );
 
   const handleFinalSubmit = async () => {
+    if (submissionInProgressRef.current) return;
+    submissionInProgressRef.current = true;
+
     if (!validatePersonalProfile()) {
       setCurrentStep('A');
+      submissionInProgressRef.current = false;
       return;
     }
     const profileSaved = await persistProfileIfNeeded();
     if (!profileSaved) {
       setCurrentStep('A');
+      submissionInProgressRef.current = false;
       return;
     }
     if (!validateMandatoryDocuments()) {
       setCurrentStep('B');
+      submissionInProgressRef.current = false;
       return;
     }
     if (missingMandatoryRatings.length > 0) {
@@ -319,6 +343,7 @@ export const ApplicationWizardModal: React.FC<ApplicationWizardModalProps> = ({
           .join(', ')}.`
       );
       setCurrentStep('C');
+      submissionInProgressRef.current = false;
       return;
     }
 

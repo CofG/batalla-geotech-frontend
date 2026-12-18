@@ -202,7 +202,8 @@ export const Navbar: React.FC<NavbarProps> = ({
               <div className="flex items-center gap-2 pl-2 sm:pl-3 border-l border-slate-200 shrink-0 min-w-0">
                 {isCandidateUser && (
                   <CandidateNotifications
-                    key={currentUser.id}
+                    key={currentUser.id || currentUser.email}
+                    userId={currentUser.id || currentUser.email}
                     applications={candidateApplications}
                     vacancies={vacancies}
                   />
