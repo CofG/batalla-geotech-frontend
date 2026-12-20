@@ -11,6 +11,7 @@ import {
   User as UserIcon,
   Users,
   AlertCircle,
+  ScrollText,
 } from 'lucide-react';
 
 export type NavTab =
@@ -19,7 +20,8 @@ export type NavTab =
   | 'admin-edit'
   | 'admin-exams'
   | 'admin-apps'
-  | 'admin-users';
+  | 'admin-users'
+  | 'admin-logs';
 
 interface NavbarProps {
   currentUser: User | null;
@@ -60,6 +62,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   const isCompanyUser = Boolean(
     currentUser && (currentUser.role === 'company' || currentUser.role === 'admin')
   );
+  const isAdminUser = Boolean(currentUser && currentUser.role === 'admin');
   const isCandidateUser = Boolean(currentUser && currentUser.role === 'candidate');
   const showCandidateNav = !isCompanyUser;
 
@@ -194,6 +197,20 @@ export const Navbar: React.FC<NavbarProps> = ({
                   <Users className="w-3.5 h-3.5 shrink-0" />
                   <span>Usuarios</span>
                 </button>
+                {isAdminUser && (
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('admin-logs')}
+                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                      activeTab === 'admin-logs'
+                        ? 'bg-red-50 text-[#D60000] border border-red-200'
+                        : 'text-slate-600 hover:text-slate-900 hover:bg-white'
+                    }`}
+                  >
+                    <ScrollText className="w-3.5 h-3.5 shrink-0" />
+                    <span>Logs</span>
+                  </button>
+                )}
               </nav>
             )}
 
@@ -341,6 +358,20 @@ export const Navbar: React.FC<NavbarProps> = ({
                 <Users className="w-3.5 h-3.5 shrink-0" />
                 <span>Usuarios</span>
               </button>
+              {isAdminUser && (
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('admin-logs')}
+                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer whitespace-nowrap shrink-0 ${
+                    activeTab === 'admin-logs'
+                      ? 'bg-red-50 text-[#D60000] border border-red-200'
+                      : 'text-slate-600 hover:text-slate-900 bg-white border border-slate-200'
+                  }`}
+                >
+                  <ScrollText className="w-3.5 h-3.5 shrink-0" />
+                  <span>Logs</span>
+                </button>
+              )}
             </div>
           )}
         </div>

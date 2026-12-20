@@ -48,4 +48,64 @@ export const usersService = {
     );
     return res.user;
   },
+
+  /** POST /api/users (crear usuario desde RR. HH. / Administrador) */
+  async createUser(payload: {
+    username: string;
+    password: string;
+    confirmPassword: string;
+  }): Promise<AdminUserRecord> {
+    const res = await apiRequest<{ user: AdminUserRecord }>('/api/users', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    return res.user;
+  },
+
+  /** GET /api/logs (exclusivo rol Administrador TI) */
+  async listLogs(params?: {
+    page?: number;
+    pageSize?: number;
+  }): Promise<{
+    logs: Array<{
+      id: string;
+      action: string;
+      actor?: string;
+      target?: string;
+      details?: string;
+      createdAt: string;
+    }>;
+    total?: number;
+    isServerPaginated: boolean;
+  }> {
+    const qs = new URLSearchParams();
+    if (params?.page) qs.set('page', String(params.page));
+    if (params?.pageSize) {
+      qs.set('page_size', String(params.pageSize));
+      qs.set('limit', String(params.pageSize));
+      if (params.page) {
+        qs.set('offset', String((params.page - 1) * params.pageSize));
+      }
+    }
+    const query = qs.toString();
+    const res = await apiRequest<{
+      logs: Array<{
+        id: string;
+        action: string;
+        actor?: string;
+        target?: string;
+        details?: string;
+        createdAt: string;
+      }>;
+      total?: number;
+      pagination?: { total?: number };
+    }>(`/api/logs${query ? `?${query}` : ''}`);
+    const logs = res.logs || [];
+    const total = res.total ?? res.pagination?.total;
+    return {
+      logs,
+      total,
+      isServerPaginated: typeof total === 'number',
+    };
+  },
 };

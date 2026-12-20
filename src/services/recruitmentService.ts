@@ -306,4 +306,29 @@ export const recruitmentService = {
     );
     return res.submission;
   },
+
+  /**
+   * POST /api/applications/:id/notify-selection
+   * Envío real de correo al candidato seleccionado por RR. HH.
+   * Nota: Si el endpoint aún no está expuesto en el backend, apiRequest lanzará
+   * un error real que la UI mostrará con opción de reintento (sin simular éxito).
+   */
+  async sendSelectionEmail(payload: {
+    applicationId: string;
+    candidateEmail: string;
+    candidateName: string;
+    vacancyTitle?: string;
+  }): Promise<{ ok: boolean; message?: string }> {
+    return apiRequest<{ ok: boolean; message?: string }>(
+      `/api/applications/${encodeURIComponent(payload.applicationId)}/notify-selection`,
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          candidateEmail: payload.candidateEmail,
+          candidateName: payload.candidateName,
+          vacancyTitle: payload.vacancyTitle,
+        }),
+      }
+    );
+  },
 };

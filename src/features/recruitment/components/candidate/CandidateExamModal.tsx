@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import {
   VacancyExam,
   ExamSubmission,
@@ -48,6 +49,7 @@ export const CandidateExamModal: React.FC<CandidateExamModalProps> = ({
   >({});
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [warningsCount, setWarningsCount] = useState<number>(0);
+  const [isWarningModalOpen, setIsWarningModalOpen] = useState<boolean>(false);
   const [hasAcceptedTerms, setHasAcceptedTerms] = useState(false);
   const [hasStarted, setHasStarted] = useState(false);
 
@@ -227,6 +229,7 @@ export const CandidateExamModal: React.FC<CandidateExamModalProps> = ({
       setSjtSelections({});
       setErrorMsg(null);
       setWarningsCount(0);
+      setIsWarningModalOpen(false);
       setHasAcceptedTerms(false);
       setHasStarted(false);
       selectedOptionsRef.current = {};
@@ -270,6 +273,7 @@ export const CandidateExamModal: React.FC<CandidateExamModalProps> = ({
       const nextCount = warningsCountRef.current + 1;
       warningsCountRef.current = nextCount;
       setWarningsCount(nextCount);
+      setIsWarningModalOpen(true);
       playTone({ frequency: 430, durationSeconds: 0.2, waveform: 'triangle', volume: 0.14 });
 
       if (nextCount >= MAX_WARNINGS) {
@@ -456,29 +460,29 @@ export const CandidateExamModal: React.FC<CandidateExamModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-slate-900/60 backdrop-blur-sm"
+      className="fixed inset-0 z-[80] flex items-center justify-center p-3 sm:p-6 bg-slate-900/60 backdrop-blur-sm"
       onClick={(e) => e.stopPropagation()}
     >
       <div
-        className="w-full max-w-3xl max-h-[90vh] bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col"
+        className="w-full max-w-5xl max-h-[92vh] bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
         {!hasStarted ? (
-          <>
-            <div className="shrink-0 border-b border-slate-200 bg-white p-5 sm:p-7">
-              <div className="flex items-start gap-3">
-                <span className="rounded-xl border border-red-200 bg-red-50 p-2.5 text-[#D60000]">
-                  <ClipboardCheck className="h-5 w-5" />
+          <div className="relative z-[90] flex flex-col flex-1 min-h-0">
+            <div className="shrink-0 border-b border-slate-200 bg-white p-6 sm:p-8">
+              <div className="flex items-start gap-4">
+                <span className="rounded-xl border border-red-200 bg-red-50 p-3 text-[#D60000]">
+                  <ClipboardCheck className="h-6 w-6" />
                 </span>
                 <div className="min-w-0 flex-1">
-                  <span className="inline-flex rounded bg-[#D60000] px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-white">
+                  <span className="inline-flex rounded bg-[#D60000] px-3 py-1 text-xs font-extrabold uppercase tracking-wider text-white">
                     Antes de comenzar
                   </span>
-                  <h2 className="mt-2 text-lg font-extrabold text-slate-900 sm:text-xl">
+                  <h2 className="mt-2.5 text-xl font-extrabold text-slate-900 sm:text-2xl">
                     Condiciones de Evaluación
                   </h2>
-                  <p className="mt-1 text-sm font-bold text-[#D60000]">{exam.title}</p>
-                  <p className="mt-1 text-xs font-medium text-slate-500">
+                  <p className="mt-1 text-base font-bold text-[#D60000] sm:text-lg">{exam.title}</p>
+                  <p className="mt-1 text-sm font-medium text-slate-500">
                     {exam.questions.length}{' '}
                     {examCategory === 'situational_judgment'
                       ? exam.questions.length === 1 ? 'escenario' : 'escenarios'
@@ -488,10 +492,10 @@ export const CandidateExamModal: React.FC<CandidateExamModalProps> = ({
               </div>
             </div>
 
-            <div className="flex-1 space-y-5 overflow-y-auto bg-[#f7f7f7] p-5 sm:p-7">
-              <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
-                <h3 className="text-sm font-extrabold text-slate-900">Reglas de la prueba</h3>
-                <p className="mt-2 text-xs leading-relaxed text-slate-700">
+            <div className="flex-1 space-y-6 overflow-y-auto bg-[#f7f7f7] p-6 sm:p-8">
+              <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
+                <h3 className="text-base font-extrabold text-slate-900 sm:text-lg">Reglas de la prueba</h3>
+                <p className="mt-2.5 text-sm leading-relaxed text-slate-700 sm:text-base">
                   {examCategory === 'situational_judgment'
                     ? 'En cada escenario, selecciona una opción MEJOR y una opción PEOR distintas. No puedes elegir la misma opción para ambas.'
                     : examCategory === 'mini_ipip'
@@ -500,12 +504,12 @@ export const CandidateExamModal: React.FC<CandidateExamModalProps> = ({
                 </p>
               </section>
 
-              <section className="rounded-2xl border-2 border-red-200 bg-red-50 p-4 sm:p-5">
-                <h3 className="flex items-center gap-2 text-sm font-extrabold text-[#D60000]">
-                  <ShieldAlert className="h-4 w-4 shrink-0" />
+              <section className="rounded-2xl border-2 border-red-200 bg-red-50 p-5 sm:p-6">
+                <h3 className="flex items-center gap-2 text-base font-extrabold text-[#D60000] sm:text-lg">
+                  <ShieldAlert className="h-5 w-5 shrink-0" />
                   Reglas de supervisión
                 </h3>
-                <ul className="mt-3 list-disc space-y-2 pl-5 text-xs leading-relaxed text-red-950">
+                <ul className="mt-3 list-disc space-y-2.5 pl-5 text-sm leading-relaxed text-red-950 sm:text-base">
                   <li>Se permiten como máximo {MAX_WARNINGS} advertencias por cambio de pestaña o pérdida del foco de la ventana.</li>
                   <li>La tecla Escape está bloqueada mientras la evaluación está en curso.</li>
                   <li>Si intentas recargar o salir de la página, el navegador mostrará un aviso.</li>
@@ -513,22 +517,22 @@ export const CandidateExamModal: React.FC<CandidateExamModalProps> = ({
                 </ul>
               </section>
 
-              <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 bg-white p-4 text-xs font-semibold text-slate-800">
+              <label className="flex cursor-pointer items-start gap-3.5 rounded-xl border border-slate-200 bg-white p-4 sm:p-5 text-sm font-semibold text-slate-800 sm:text-base">
                 <input
                   type="checkbox"
                   checked={hasAcceptedTerms}
                   onChange={(event) => setHasAcceptedTerms(event.target.checked)}
-                  className="mt-0.5 h-4 w-4 shrink-0 accent-[#D60000]"
+                  className="mt-1 h-4 w-4 shrink-0 accent-[#D60000]"
                 />
                 <span>Acepto las condiciones de evaluación y supervisión.</span>
               </label>
             </div>
 
-            <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-slate-200 bg-white px-5 py-4 sm:px-7 sm:py-5">
+            <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-slate-200 bg-white px-6 py-4 sm:px-8 sm:py-5">
               <button
                 type="button"
                 onClick={onClose}
-                className="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-bold text-slate-700 transition-colors hover:bg-slate-50 cursor-pointer"
+                className="rounded-xl border border-slate-300 bg-white px-5 py-3 text-sm font-bold text-slate-700 transition-colors hover:bg-slate-50 cursor-pointer"
               >
                 Cancelar / Volver
               </button>
@@ -536,12 +540,12 @@ export const CandidateExamModal: React.FC<CandidateExamModalProps> = ({
                 type="button"
                 disabled={!hasAcceptedTerms}
                 onClick={() => setHasStarted(true)}
-                className="rounded-xl bg-[#D60000] px-5 py-2.5 text-xs font-extrabold text-white shadow-md transition-colors hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
+                className="rounded-xl bg-[#D60000] px-6 py-3 text-sm font-extrabold text-white shadow-md transition-colors hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
               >
                 Comenzar Evaluación
               </button>
             </div>
-          </>
+          </div>
         ) : (
           <>
         {/* Corporate Light Header (No close button during active exam) */}
@@ -611,7 +615,7 @@ export const CandidateExamModal: React.FC<CandidateExamModalProps> = ({
             <div
               role="alert"
               aria-live="assertive"
-              className="flex items-start gap-4 rounded-2xl border-2 border-red-900 bg-[#D60000] p-4 text-white shadow-lg sm:gap-5 sm:p-5"
+              className="sticky top-0 z-30 flex items-start gap-4 rounded-2xl border-2 border-red-900 bg-[#D60000] p-4 text-white shadow-lg sm:gap-5 sm:p-5"
             >
               <AlertTriangle className="mt-0.5 h-7 w-7 shrink-0" />
               <div className="min-w-0 flex-1 space-y-2">
@@ -901,6 +905,57 @@ export const CandidateExamModal: React.FC<CandidateExamModalProps> = ({
           </>
         )}
       </div>
+
+      {isWarningModalOpen &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="proctoring-warning-title"
+            className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-slate-900/75 backdrop-blur-sm"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="w-full max-w-md rounded-3xl bg-white border-2 border-[#D60000] shadow-2xl overflow-hidden">
+              <div className="bg-[#D60000] px-6 py-4 text-white flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                  <AlertTriangle className="w-6 h-6 shrink-0" />
+                  <h3 id="proctoring-warning-title" className="text-base font-extrabold">
+                    Advertencia de supervisión
+                  </h3>
+                </div>
+                <span className="rounded-lg bg-white px-3 py-1 text-base font-black text-[#D60000] leading-none">
+                  {warningsCount} / {MAX_WARNINGS}
+                </span>
+              </div>
+
+              <div className="p-6 space-y-4">
+                <p className="text-sm font-semibold text-slate-800 leading-relaxed">
+                  {warningsCount >= MAX_WARNINGS
+                    ? 'Se alcanzó el límite de advertencias. Tus respuestas se están enviando automáticamente y la evaluación se cerrará.'
+                    : `Se detectó un cambio de pestaña o pérdida de foco de la ventana. Al alcanzar ${MAX_WARNINGS} advertencias, la evaluación se enviará y cerrará automáticamente.`}
+                </p>
+
+                <div className="flex justify-end pt-1">
+                  {warningsCount >= MAX_WARNINGS ? (
+                    <span className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-red-50 text-[#D60000] text-xs font-extrabold">
+                      Enviando evaluación...
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setIsWarningModalOpen(false)}
+                      className="px-5 py-2.5 rounded-xl bg-[#D60000] hover:bg-red-700 text-white text-sm font-extrabold cursor-pointer shadow-sm"
+                    >
+                      Entendido, continuar evaluación
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 };

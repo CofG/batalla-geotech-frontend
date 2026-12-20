@@ -11,6 +11,8 @@ import {
   Loader2,
   FileX2,
   Briefcase,
+  UserPlus,
+  X,
 } from 'lucide-react';
 import {
   AdminUserRecord,
@@ -74,6 +76,13 @@ export const AdminUsersList: React.FC<AdminUsersListProps> = ({
 
   const [pendingAction, setPendingAction] = useState<PendingUserAction | null>(null);
   const [isSubmittingAction, setIsSubmittingAction] = useState(false);
+
+  const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  const [newUsername, setNewUsername] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [newConfirmPassword, setNewConfirmPassword] = useState('');
+  const [createUserError, setCreateUserError] = useState<string | null>(null);
+  const [isCreatingUser, setIsCreatingUser] = useState(false);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -155,12 +164,14 @@ export const AdminUsersList: React.FC<AdminUsersListProps> = ({
           pendingAction.user.id,
           pendingAction.nextRole
         );
+        const resolvedRole = updated.role || pendingAction.nextRole;
+        updated = { ...pendingAction.user, ...updated, role: resolvedRole };
         showToast(
-          `Rol de ${updated.fullName} actualizado a ${getRoleLabel(updated.role)}.`
+          `Rol de ${updated.fullName} actualizado a ${getRoleLabel(resolvedRole)}.`
         );
       }
 
-      setUsersList((prev) => prev.map((u) => (u.id === updated.id ? updated : u)));
+      setUsersList((prev) => prev.map((u) => (u.id === updated.id ? { ...u, ...updated } : u)));
       setPendingAction(null);
     } catch (err) {
       showToast(
@@ -174,6 +185,50 @@ export const AdminUsersList: React.FC<AdminUsersListProps> = ({
   const handleRoleSelect = (user: AdminUserRecord, nextRole: UserRole) => {
     if (nextRole === user.role) return;
     setPendingAction({ type: 'role', user, nextRole });
+  };
+
+  const resetCreateForm = () => {
+    setNewUsername('');
+    setNewPassword('');
+    setNewConfirmPassword('');
+    setCreateUserError(null);
+  };
+
+  const handleCreateUserSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const username = newUsername.trim();
+    if (!username) {
+      setCreateUserError('Ingresa el nombre de usuario o correo.');
+      return;
+    }
+    if (newPassword.length < 6) {
+      setCreateUserError('La contraseña debe tener al menos 6 caracteres.');
+      return;
+    }
+    if (newPassword !== newConfirmPassword) {
+      setCreateUserError('Las contraseñas no coinciden.');
+      return;
+    }
+
+    setIsCreatingUser(true);
+    setCreateUserError(null);
+    try {
+      const created = await usersService.createUser({
+        username,
+        password: newPassword,
+        confirmPassword: newConfirmPassword,
+      });
+      setUsersList((prev) => [created, ...prev]);
+      showToast(`Usuario ${created.fullName || username} creado correctamente.`);
+      resetCreateForm();
+      setIsCreateModalOpen(false);
+    } catch (err) {
+      setCreateUserError(
+        err instanceof Error ? err.message : 'No se pudo crear el usuario.'
+      );
+    } finally {
+      setIsCreatingUser(false);
+    }
   };
 
   const clearFilters = () => {
@@ -208,15 +263,29 @@ export const AdminUsersList: React.FC<AdminUsersListProps> = ({
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => void loadUsers()}
-          disabled={isLoading}
-          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-bold cursor-pointer shrink-0 disabled:opacity-50"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
-          <span>Actualizar</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              resetCreateForm();
+              setIsCreateModalOpen(true);
+            }}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#D60000] hover:bg-red-700 text-white text-xs font-bold cursor-pointer shadow-xs"
+          >
+            <UserPlus className="w-3.5 h-3.5" />
+            <span>Crear usuario</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => void loadUsers()}
+            disabled={isLoading}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-bold cursor-pointer disabled:opacity-50"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
+            <span>Actualizar</span>
+          </button>
+        </div>
       </div>
 
       {/* KPI Strip */}
@@ -699,6 +768,104 @@ export const AdminUsersList: React.FC<AdminUsersListProps> = ({
         }}
         onConfirm={() => void handleConfirmAction()}
       />
+
+      {/* Create User Modal */}
+      {isCreateModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm">
+          <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-md overflow-hidden">
+            <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200">
+              <div className="flex items-center gap-2.5">
+                <span className="w-8 h-8 rounded-lg bg-red-50 border border-red-200 text-[#D60000] flex items-center justify-center">
+                  <UserPlus className="w-4 h-4" />
+                </span>
+                <h2 className="text-base font-extrabold text-slate-900">Crear usuario</h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  if (!isCreatingUser) setIsCreateModalOpen(false);
+                }}
+                className="p-1.5 rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleCreateUserSubmit} className="p-6 space-y-4">
+              {createUserError && (
+                <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs font-semibold text-red-900 flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 text-[#D60000] shrink-0" />
+                  <span>{createUserError}</span>
+                </div>
+              )}
+
+              <div className="space-y-1.5">
+                <label className="block text-xs font-bold text-slate-700">
+                  Usuario
+                </label>
+                <input
+                  type="text"
+                  value={newUsername}
+                  onChange={(e) => setNewUsername(e.target.value)}
+                  placeholder="usuario@empresa.com o nombre de usuario"
+                  disabled={isCreatingUser}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#D60000]/20 focus:border-[#D60000]"
+                  required
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="block text-xs font-bold text-slate-700">
+                  Contraseña
+                </label>
+                <input
+                  type="password"
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  placeholder="Mínimo 6 caracteres"
+                  disabled={isCreatingUser}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#D60000]/20 focus:border-[#D60000]"
+                  required
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="block text-xs font-bold text-slate-700">
+                  Confirmar contraseña
+                </label>
+                <input
+                  type="password"
+                  value={newConfirmPassword}
+                  onChange={(e) => setNewConfirmPassword(e.target.value)}
+                  placeholder="Repite la contraseña"
+                  disabled={isCreatingUser}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#D60000]/20 focus:border-[#D60000]"
+                  required
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2.5 pt-2">
+                <button
+                  type="button"
+                  disabled={isCreatingUser}
+                  onClick={() => setIsCreateModalOpen(false)}
+                  className="px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 cursor-pointer disabled:opacity-50"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={isCreatingUser}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#D60000] hover:bg-red-700 text-white text-xs font-extrabold cursor-pointer disabled:opacity-50"
+                >
+                  {isCreatingUser && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  <span>{isCreatingUser ? 'Creando...' : 'Crear usuario'}</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

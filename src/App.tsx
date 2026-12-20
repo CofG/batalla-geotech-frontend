@@ -11,9 +11,11 @@ import { AdminVacancyCreator } from '@/features/recruitment/components/admin/Adm
 import { AdminApplicationsList } from '@/features/recruitment/components/admin/AdminApplicationsList';
 import { AdminVacancyExams } from '@/features/recruitment/components/admin/AdminVacancyExams';
 import { AdminUsersList } from '@/features/users/components/AdminUsersList';
+import { AdminLogsView } from '@/features/users/components/AdminLogsView';
 import { JobPublicView } from '@/features/recruitment/components/candidate/JobPublicView';
 import { ActiveVacanciesPortal } from '@/features/recruitment/components/candidate/ActiveVacanciesPortal';
 import { ApplicationWizardModal } from '@/features/recruitment/components/candidate/ApplicationWizardModal';
+import { SystemFallbackView } from '@/components/SystemFallbackView';
 
 export default function App() {
   const {
@@ -70,13 +72,28 @@ export default function App() {
   const [pendingApplyAfterAuth, setPendingApplyAfterAuth] = useState(false);
 
   const [isWizardOpen, setIsWizardOpen] = useState(false);
+  const [isUnknownRoute, setIsUnknownRoute] = useState(() => {
+    const path = window.location.pathname;
+    return path !== '/' && path !== '/index.html';
+  });
 
-  // Strict route guard: visitors and candidates never access admin tabs
+  const handleGoHomeFromFallback = () => {
+    window.history.replaceState({}, '', '/');
+    setIsUnknownRoute(false);
+    setActiveTab('public');
+    setPublicViewMode('list');
+  };
+
+  // Strict route guard: visitors and candidates never access admin tabs; logs only for admin
   useEffect(() => {
     if (!canManageCompany && activeTab !== 'public') {
       setActiveTab('public');
+      return;
     }
-  }, [canManageCompany, activeTab]);
+    if (activeTab === 'admin-logs' && currentRole !== 'admin') {
+      setActiveTab('admin-apps');
+    }
+  }, [canManageCompany, currentRole, activeTab]);
 
   // Direct staff users to admin dashboard once session hydrates
   useEffect(() => {
@@ -267,7 +284,12 @@ export default function App() {
 
       {/* Main Container Body */}
       <main className="flex-1 w-full min-w-0 py-1 sm:py-2">
-        {isLoading ? (
+        {isUnknownRoute ? (
+          <SystemFallbackView
+            mode="not-found"
+            onGoHome={handleGoHomeFromFallback}
+          />
+        ) : isLoading ? (
           <div className="w-full py-20 flex flex-col items-center justify-center gap-3 text-slate-500">
             <Loader2 className="w-6 h-6 animate-spin text-[#D60000]" />
             <span className="text-xs font-semibold">Cargando portal de convocatorias...</span>
@@ -448,6 +470,10 @@ export default function App() {
 
             {activeTab === 'admin-users' && canManageCompany && currentUser && (
               <AdminUsersList currentUser={currentUser} showToast={showToast} />
+            )}
+
+            {activeTab === 'admin-logs' && currentRole === 'admin' && (
+              <AdminLogsView />
             )}
           </>
         )}
