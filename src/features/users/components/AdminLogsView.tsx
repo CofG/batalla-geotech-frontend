@@ -1,25 +1,79 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { AlertCircle, Loader2, RefreshCw, ScrollText } from 'lucide-react';
-import { usersService } from '@/services/usersService';
+import { AlertCircle, Eye, Loader2, RefreshCw, ScrollText, X } from 'lucide-react';
+import { SystemLogEntry, usersService } from '@/services/usersService';
 import { PaginationBar } from '@/features/recruitment/components/admin/PaginationBar';
 
-interface LogEntry {
-  id: string;
-  action: string;
-  actor?: string;
-  target?: string;
-  details?: string;
-  createdAt: string;
-}
+const formatLogDate = (iso: string): string => {
+  if (!iso) return '—';
+  try {
+    return new Intl.DateTimeFormat('es-PE', {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hour12: false,
+    }).format(new Date(iso));
+  } catch {
+    return iso;
+  }
+};
+
+const getStatusBadge = (
+  statusCode?: number
+): { label: string; className: string } => {
+  if (statusCode === 200) {
+    return {
+      label: 'OK 200',
+      className: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+    };
+  }
+  if (statusCode === 201) {
+    return {
+      label: 'Creado 201',
+      className: 'bg-blue-50 text-blue-700 border-blue-200',
+    };
+  }
+  if (statusCode === 401 || statusCode === 403) {
+    return {
+      label: `Rechazado ${statusCode}`,
+      className: 'bg-red-50 text-[#D60000] border-red-200',
+    };
+  }
+  if (typeof statusCode === 'number') {
+    return {
+      label: `Estado ${statusCode}`,
+      className:
+        statusCode >= 400
+          ? 'bg-red-50 text-[#D60000] border-red-200'
+          : 'bg-slate-100 text-slate-700 border-slate-200',
+    };
+  }
+  return {
+    label: 'Registrado',
+    className: 'bg-slate-100 text-slate-700 border-slate-200',
+  };
+};
+
+const summarizeDetails = (entry: SystemLogEntry): string => {
+  const rawText = (entry.details || entry.target || '').trim();
+  if (!rawText) return 'Sin detalle adicional';
+  if (rawText.startsWith('{') || rawText.startsWith('[')) {
+    return 'Registro técnico disponible en detalle';
+  }
+  return rawText.length > 70 ? `${rawText.slice(0, 67)}...` : rawText;
+};
 
 export const AdminLogsView: React.FC = () => {
-  const [logs, setLogs] = useState<LogEntry[]>([]);
+  const [logs, setLogs] = useState<SystemLogEntry[]>([]);
   const [totalItems, setTotalItems] = useState(0);
   const [isServerPaginated, setIsServerPaginated] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [selectedLog, setSelectedLog] = useState<SystemLogEntry | null>(null);
 
   const loadLogs = useCallback(async () => {
     setIsLoading(true);
@@ -116,24 +170,64 @@ export const AdminLogsView: React.FC = () => {
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-500">
                   <th className="py-3 px-4">Fecha</th>
+                  <th className="py-3 px-4">Estado</th>
                   <th className="py-3 px-4">Acción</th>
-                  <th className="py-3 px-4">Usuario</th>
+                  <th className="py-3 px-4">Usuario / Rol</th>
+                  <th className="py-3 px-4">Entidad</th>
                   <th className="py-3 px-4">Detalle</th>
+                  <th className="py-3 px-4 text-right">Acciones</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-xs text-slate-700">
-                {displayedLogs.map((entry) => (
-                  <tr key={entry.id} className="hover:bg-slate-50/70">
-                    <td className="py-3 px-4 whitespace-nowrap text-slate-500">
-                      {entry.createdAt}
-                    </td>
-                    <td className="py-3 px-4 font-bold text-slate-900">
-                      {entry.action}
-                    </td>
-                    <td className="py-3 px-4">{entry.actor || '—'}</td>
-                    <td className="py-3 px-4">{entry.details || entry.target || '—'}</td>
-                  </tr>
-                ))}
+                {displayedLogs.map((entry) => {
+                  const statusBadge = getStatusBadge(entry.statusCode);
+                  return (
+                    <tr key={entry.id} className="hover:bg-slate-50/70">
+                      <td
+                        className="py-3 px-4 whitespace-nowrap text-slate-500"
+                        title={entry.createdAt}
+                      >
+                        {formatLogDate(entry.createdAt)}
+                      </td>
+                      <td className="py-3 px-4 whitespace-nowrap">
+                        <span
+                          className={`inline-flex px-2.5 py-0.5 rounded-full border text-[11px] font-bold ${statusBadge.className}`}
+                        >
+                          {statusBadge.label}
+                        </span>
+                      </td>
+                      <td className="py-3 px-4 font-bold text-slate-900">
+                        {entry.action}
+                      </td>
+                      <td className="py-3 px-4">
+                        <div className="font-semibold text-slate-800">
+                          {entry.actor || 'Sistema'}
+                        </div>
+                        {entry.role && (
+                          <div className="text-[11px] text-slate-500">
+                            {entry.role}
+                          </div>
+                        )}
+                      </td>
+                      <td className="py-3 px-4 whitespace-nowrap text-slate-600">
+                        {entry.entity || entry.target || '—'}
+                      </td>
+                      <td className="py-3 px-4 text-slate-600 max-w-xs truncate">
+                        {summarizeDetails(entry)}
+                      </td>
+                      <td className="py-3 px-4 text-right whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedLog(entry)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 cursor-pointer"
+                        >
+                          <Eye className="w-3.5 h-3.5" />
+                          <span>Ver detalle</span>
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -148,6 +242,88 @@ export const AdminLogsView: React.FC = () => {
               setCurrentPage(1);
             }}
           />
+        </div>
+      )}
+
+      {selectedLog && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm">
+          <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-2xl max-h-[85vh] flex flex-col overflow-hidden">
+            <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200">
+              <div>
+                <h2 className="text-base font-extrabold text-slate-900">
+                  Detalle del registro
+                </h2>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  {selectedLog.action} · {formatLogDate(selectedLog.createdAt)}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedLog(null)}
+                className="p-1.5 rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-6 space-y-4 overflow-y-auto">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                  <span className="text-[10px] font-bold uppercase text-slate-400 block">
+                    Usuario / Rol
+                  </span>
+                  <span className="font-semibold text-slate-800">
+                    {selectedLog.actor || 'Sistema'}
+                    {selectedLog.role ? ` (${selectedLog.role})` : ''}
+                  </span>
+                </div>
+                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                  <span className="text-[10px] font-bold uppercase text-slate-400 block">
+                    Estado / Método
+                  </span>
+                  <span className="font-semibold text-slate-800">
+                    {getStatusBadge(selectedLog.statusCode).label}
+                    {selectedLog.method ? ` · ${selectedLog.method}` : ''}
+                  </span>
+                </div>
+                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                  <span className="text-[10px] font-bold uppercase text-slate-400 block">
+                    Entidad / Ruta
+                  </span>
+                  <span className="font-semibold text-slate-800 break-all">
+                    {selectedLog.entity || selectedLog.path || selectedLog.target || '—'}
+                  </span>
+                </div>
+                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                  <span className="text-[10px] font-bold uppercase text-slate-400 block">
+                    IP / Fecha ISO
+                  </span>
+                  <span className="font-semibold text-slate-800 break-all">
+                    {selectedLog.ip || '—'} · {selectedLog.createdAt || '—'}
+                  </span>
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <span className="text-xs font-bold text-slate-700 block">
+                  Payload técnico (JSON)
+                </span>
+                <pre className="p-4 rounded-xl bg-slate-900 text-slate-100 text-xs overflow-x-auto leading-relaxed">
+                  {JSON.stringify(selectedLog.raw ?? selectedLog, null, 2)}
+                </pre>
+              </div>
+            </div>
+
+            <div className="px-6 py-4 border-t border-slate-200 flex justify-end">
+              <button
+                type="button"
+                onClick={() => setSelectedLog(null)}
+                className="px-5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold cursor-pointer"
+              >
+                Cerrar
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

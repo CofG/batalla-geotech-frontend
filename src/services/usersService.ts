@@ -7,6 +7,53 @@ export interface UsersQueryFilters {
   status?: 'all' | UserAccountStatus;
 }
 
+export interface SystemLogEntry {
+  id: string;
+  action: string;
+  actor?: string;
+  role?: string;
+  entity?: string;
+  target?: string;
+  details?: string;
+  statusCode?: number;
+  method?: string;
+  path?: string;
+  ip?: string;
+  createdAt: string;
+  raw?: Record<string, unknown>;
+}
+
+const mapLogEntry = (item: Record<string, unknown>, index: number): SystemLogEntry => {
+  const detailsVal = item.details;
+  const detailsStr =
+    typeof detailsVal === 'string'
+      ? detailsVal
+      : detailsVal && typeof detailsVal === 'object'
+        ? JSON.stringify(detailsVal)
+        : undefined;
+
+  return {
+    id: String(item.id ?? `log-${index}`),
+    action: String(item.action ?? item.event ?? 'Evento del sistema'),
+    actor: item.actor ? String(item.actor) : item.user ? String(item.user) : undefined,
+    role: item.role ? String(item.role) : item.actorRole ? String(item.actorRole) : undefined,
+    entity: item.entity ? String(item.entity) : undefined,
+    target: item.target ? String(item.target) : undefined,
+    details: detailsStr,
+    statusCode:
+      typeof item.statusCode === 'number'
+        ? item.statusCode
+        : typeof item.status === 'number'
+          ? item.status
+          : undefined,
+    method: item.method ? String(item.method) : undefined,
+    path: item.path ? String(item.path) : item.endpoint ? String(item.endpoint) : undefined,
+    ip: item.ip ? String(item.ip) : undefined,
+    createdAt: String(item.createdAt ?? item.timestamp ?? ''),
+    raw: item,
+  };
+};
+
 export const usersService = {
   /** GET /api/users (solo Empresa / TI) */
   async listUsers(filters: UsersQueryFilters = {}): Promise<AdminUserRecord[]> {
@@ -67,14 +114,7 @@ export const usersService = {
     page?: number;
     pageSize?: number;
   }): Promise<{
-    logs: Array<{
-      id: string;
-      action: string;
-      actor?: string;
-      target?: string;
-      details?: string;
-      createdAt: string;
-    }>;
+    logs: SystemLogEntry[];
     total?: number;
     isServerPaginated: boolean;
   }> {
@@ -89,18 +129,11 @@ export const usersService = {
     }
     const query = qs.toString();
     const res = await apiRequest<{
-      logs: Array<{
-        id: string;
-        action: string;
-        actor?: string;
-        target?: string;
-        details?: string;
-        createdAt: string;
-      }>;
+      logs: Array<Record<string, unknown>>;
       total?: number;
       pagination?: { total?: number };
     }>(`/api/logs${query ? `?${query}` : ''}`);
-    const logs = res.logs || [];
+    const logs = (res.logs || []).map((item, idx) => mapLogEntry(item, idx));
     const total = res.total ?? res.pagination?.total;
     return {
       logs,
