@@ -295,6 +295,7 @@ export default function App() {
         }}
         onGoToPublicList={() => setPublicViewMode('list')}
         activeTab={activeTab}
+        publicViewMode={publicViewMode}
         setActiveTab={(tab) => {
           if (tab !== 'public' && !canManageCompany) {
             return;
@@ -367,6 +368,11 @@ export default function App() {
               selectedVacancy && (
                 <JobPublicView
                   vacancy={selectedVacancy}
+                  activeVacancies={vacancies.filter((v) => v.status === 'activa')}
+                  onSelectVacancy={(vacancyId) => {
+                    setSelectedVacancyId(vacancyId);
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }}
                   currentUser={currentUser}
                   currentRole={currentRole}
                   existingApplication={existingApplication}

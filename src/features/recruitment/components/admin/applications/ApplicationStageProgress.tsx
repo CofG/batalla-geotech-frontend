@@ -1,12 +1,13 @@
 import React from 'react';
 import { JobApplication } from '@/types/recruitment';
-import { CheckCircle2, Clock, ChevronRight, AlertTriangle, AlertCircle } from 'lucide-react';
+import { CheckCircle2, Clock, ChevronLeft, ChevronRight, AlertTriangle, AlertCircle } from 'lucide-react';
 
 interface ApplicationStageProgressProps {
   application: JobApplication;
   stages: string[];
   validationError?: string | null;
   onUpdateStage?: (appId: string, stageIndex: number) => void;
+  onRequestRollback?: (prevStageIndex: number) => void;
 }
 
 export const ApplicationStageProgress: React.FC<ApplicationStageProgressProps> = ({
@@ -14,6 +15,7 @@ export const ApplicationStageProgress: React.FC<ApplicationStageProgressProps> =
   stages,
   validationError,
   onUpdateStage,
+  onRequestRollback,
 }) => {
   if (stages.length === 0) return null;
 
@@ -21,6 +23,13 @@ export const ApplicationStageProgress: React.FC<ApplicationStageProgressProps> =
   const currentStage = Math.min(application.currentStageIndex ?? 0, Math.max(0, stages.length - 1));
   const completedStageLimit =
     application.status === 'Contratado' ? Math.max(0, stages.length - 1) : currentStage;
+  const canRollback = Boolean(
+    onRequestRollback &&
+      currentStage > 0 &&
+      !isDiscarded &&
+      application.status !== 'Contratado' &&
+      currentStage < stages.length - 1
+  );
 
   const handleAdvance = () => {
     if (!onUpdateStage || isDiscarded) return;
@@ -50,17 +59,29 @@ export const ApplicationStageProgress: React.FC<ApplicationStageProgressProps> =
           </span>
         </div>
 
-        {onUpdateStage && (
-          <div className="flex items-center gap-2.5 shrink-0">
-            <button
-              type="button"
-              disabled={isDiscarded || currentStage >= stages.length - 1}
-              onClick={handleAdvance}
-              className="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold disabled:opacity-40 flex items-center gap-1.5 cursor-pointer disabled:cursor-not-allowed"
-            >
-              <span>Avanzar Etapa</span>
-              <ChevronRight className="w-3.5 h-3.5" />
-            </button>
+        {(onUpdateStage || canRollback) && (
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            {canRollback && (
+              <button
+                type="button"
+                onClick={() => onRequestRollback?.(currentStage - 1)}
+                className="px-3 py-2 rounded-lg bg-white border border-slate-300 text-xs font-semibold text-slate-600 hover:text-slate-900 hover:bg-slate-100 flex items-center gap-1.5 cursor-pointer"
+              >
+                <ChevronLeft className="w-3.5 h-3.5" />
+                <span>Retroceder etapa</span>
+              </button>
+            )}
+            {onUpdateStage && (
+              <button
+                type="button"
+                disabled={isDiscarded || currentStage >= stages.length - 1}
+                onClick={handleAdvance}
+                className="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold disabled:opacity-40 flex items-center gap-1.5 cursor-pointer disabled:cursor-not-allowed"
+              >
+                <span>Avanzar Etapa</span>
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
         )}
       </div>

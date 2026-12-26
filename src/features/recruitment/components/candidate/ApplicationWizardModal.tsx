@@ -16,6 +16,11 @@ import {
   validateAdultBirthDate,
 } from '@/utils/ageValidation';
 import {
+  composeCandidateNames,
+  isValidDni,
+  splitCandidateNames,
+} from '@/utils/profileValidation';
+import {
   X,
   CheckCircle2,
   Upload,
@@ -57,8 +62,11 @@ export const ApplicationWizardModal: React.FC<ApplicationWizardModalProps> = ({
   const isRegisteredUserWithProfile = Boolean(currentUser && savedProfile?.isComplete);
 
   // Step A: Personal Data State
+  const [dni, setDni] = useState('');
   const [firstName, setFirstName] = useState('');
-  const [lastName, setLastName] = useState('');
+  const [secondName, setSecondName] = useState('');
+  const [paternalLastName, setPaternalLastName] = useState('');
+  const [maternalLastName, setMaternalLastName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [gender, setGender] = useState<'Masculino' | 'Femenino' | 'Otro' | 'Preferir no decir'>('Preferir no decir');
@@ -109,11 +117,12 @@ export const ApplicationWizardModal: React.FC<ApplicationWizardModalProps> = ({
     flowSessionRef.current += 1;
 
     if (currentUser) {
-      const nameParts = currentUser.fullName
-        ? currentUser.fullName.trim().split(/\s+/).filter(Boolean)
-        : [];
-      setFirstName(savedProfile?.firstName || nameParts[0] || '');
-      setLastName(savedProfile?.lastName || nameParts.slice(1).join(' ') || '');
+      const split = splitCandidateNames(savedProfile, currentUser.fullName);
+      setDni(savedProfile?.dni || currentUser.dni || '');
+      setFirstName(split.firstName);
+      setSecondName(split.secondName);
+      setPaternalLastName(split.paternalLastName);
+      setMaternalLastName(split.maternalLastName);
       setEmail(currentUser.email);
       setPhone(savedProfile?.phone || '');
       setGender(savedProfile?.gender || 'Preferir no decir');
@@ -123,8 +132,11 @@ export const ApplicationWizardModal: React.FC<ApplicationWizardModalProps> = ({
       setDisabilityDetails(savedProfile?.disabilityDetails || '');
       setCurrentStep(savedProfile?.isComplete ? 'B' : 'A');
     } else {
+      setDni('');
       setFirstName('');
-      setLastName('');
+      setSecondName('');
+      setPaternalLastName('');
+      setMaternalLastName('');
       setEmail('');
       setPhone('');
       setGender('Preferir no decir');
@@ -187,10 +199,22 @@ export const ApplicationWizardModal: React.FC<ApplicationWizardModalProps> = ({
 
   const maxBirthDate = getMaxAdultBirthDate();
 
+  const composedNames = composeCandidateNames({
+    firstName,
+    secondName,
+    paternalLastName,
+    maternalLastName,
+  });
+
   const validatePersonalProfile = () => {
+    if (!isValidDni(dni)) {
+      setErrorBanner('El DNI es obligatorio y debe contener exactamente 8 dígitos numéricos.');
+      return false;
+    }
     if (
       !firstName.trim() ||
-      !lastName.trim() ||
+      !paternalLastName.trim() ||
+      !maternalLastName.trim() ||
       !email.trim() ||
       !phone.trim() ||
       !birthDate.trim() ||
@@ -212,8 +236,13 @@ export const ApplicationWizardModal: React.FC<ApplicationWizardModalProps> = ({
   };
 
   const buildProfileInput = (): CandidateProfileInput => ({
-    firstName: firstName.trim(),
-    lastName: lastName.trim(),
+    dni: dni.trim(),
+    firstName: composedNames.firstName,
+    secondName: composedNames.secondName || undefined,
+    paternalLastName: composedNames.paternalLastName,
+    maternalLastName: composedNames.maternalLastName,
+    lastName: composedNames.lastName,
+    fullName: composedNames.fullName,
     phone: phone.trim(),
     gender,
     birthDate: birthDate.trim(),
@@ -227,9 +256,13 @@ export const ApplicationWizardModal: React.FC<ApplicationWizardModalProps> = ({
 
   const hasProfileChanges = () => {
     if (!savedProfile) return true;
+    const savedSplit = splitCandidateNames(savedProfile);
     return (
-      firstName.trim() !== (savedProfile.firstName || '').trim() ||
-      lastName.trim() !== (savedProfile.lastName || '').trim() ||
+      dni.trim() !== (savedProfile.dni || '').trim() ||
+      firstName.trim() !== savedSplit.firstName ||
+      secondName.trim() !== savedSplit.secondName ||
+      paternalLastName.trim() !== savedSplit.paternalLastName ||
+      maternalLastName.trim() !== savedSplit.maternalLastName ||
       phone.trim() !== (savedProfile.phone || '').trim() ||
       gender !== savedProfile.gender ||
       birthDate.trim() !== (savedProfile.birthDate || '').trim() ||
@@ -360,8 +393,13 @@ export const ApplicationWizardModal: React.FC<ApplicationWizardModalProps> = ({
       candidateProfile: {
         id: savedProfile?.id || 'prof-' + (currentUser?.id || Date.now()),
         userId: currentUser?.id || '',
-        firstName: firstName.trim(),
-        lastName: lastName.trim(),
+        dni: dni.trim(),
+        firstName: composedNames.firstName,
+        secondName: composedNames.secondName || undefined,
+        paternalLastName: composedNames.paternalLastName,
+        maternalLastName: composedNames.maternalLastName,
+        lastName: composedNames.lastName,
+        fullName: composedNames.fullName,
         email: currentUser?.email || email.trim(),
         phone: phone.trim(),
         gender,
@@ -536,30 +574,77 @@ export const ApplicationWizardModal: React.FC<ApplicationWizardModalProps> = ({
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-5">
-                  <div>
+                  <div className="sm:col-span-2">
                     <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                      Nombres <span className="text-red-500">*</span>
+                      DNI <span className="text-red-500">*</span>
                     </label>
                     <input
                       type="text"
+                      inputMode="numeric"
+                      pattern="\d{8}"
+                      maxLength={8}
                       required
-                      value={firstName}
-                      onChange={(e) => setFirstName(e.target.value)}
-                      placeholder="Ej. Carlos Alberto"
+                      value={dni}
+                      onChange={(e) => {
+                        setDni(e.target.value.replace(/\D/g, '').slice(0, 8));
+                        if (errorBanner) setErrorBanner(null);
+                      }}
+                      placeholder="Ej. 71234567 (8 dígitos)"
                       className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm text-slate-900 font-semibold focus:ring-2 focus:ring-red-500 focus:bg-white"
                     />
                   </div>
 
                   <div>
                     <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                      Apellidos <span className="text-red-500">*</span>
+                      Primer nombre <span className="text-red-500">*</span>
                     </label>
                     <input
                       type="text"
                       required
-                      value={lastName}
-                      onChange={(e) => setLastName(e.target.value)}
-                      placeholder="Ej. Mendoza Ramírez"
+                      value={firstName}
+                      onChange={(e) => setFirstName(e.target.value)}
+                      placeholder="Ej. Carlos"
+                      className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm text-slate-900 font-semibold focus:ring-2 focus:ring-red-500 focus:bg-white"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+                      Segundo nombre <span className="text-slate-400 font-normal normal-case">(opcional)</span>
+                    </label>
+                    <input
+                      type="text"
+                      value={secondName}
+                      onChange={(e) => setSecondName(e.target.value)}
+                      placeholder="Ej. Alberto"
+                      className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm text-slate-900 font-semibold focus:ring-2 focus:ring-red-500 focus:bg-white"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+                      Apellido paterno <span className="text-red-500">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={paternalLastName}
+                      onChange={(e) => setPaternalLastName(e.target.value)}
+                      placeholder="Ej. Mendoza"
+                      className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm text-slate-900 font-semibold focus:ring-2 focus:ring-red-500 focus:bg-white"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+                      Apellido materno <span className="text-red-500">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={maternalLastName}
+                      onChange={(e) => setMaternalLastName(e.target.value)}
+                      placeholder="Ej. Ramírez"
                       className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm text-slate-900 font-semibold focus:ring-2 focus:ring-red-500 focus:bg-white"
                     />
                   </div>
@@ -689,7 +774,7 @@ export const ApplicationWizardModal: React.FC<ApplicationWizardModalProps> = ({
                     <span>
                       Datos personales precargados para{' '}
                       <strong className="text-slate-900">
-                        {firstName} {lastName}
+                        {composedNames.fullName}
                       </strong>{' '}
                       ({email}).
                     </span>
@@ -838,7 +923,7 @@ export const ApplicationWizardModal: React.FC<ApplicationWizardModalProps> = ({
                         </span>
                       </div>
                       <p className="text-xs text-slate-600 mt-1">
-                        <strong className="text-slate-800">Candidato:</strong> {firstName} {lastName} ({email}) |{' '}
+                        <strong className="text-slate-800">Candidato:</strong> {composedNames.fullName} ({email}) |{' '}
                         <strong className="text-slate-800">Documentos adjuntos:</strong> {Object.keys(uploadedDocsById).length}
                       </p>
                     </div>

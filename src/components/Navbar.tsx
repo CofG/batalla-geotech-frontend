@@ -36,6 +36,7 @@ interface NavbarProps {
   onGoToPublicList?: () => void;
   activeTab: NavTab;
   setActiveTab: (tab: NavTab) => void;
+  publicViewMode?: 'list' | 'detail';
 }
 
 const getUserInitials = (fullName: string): string => {
@@ -53,11 +54,12 @@ export const Navbar: React.FC<NavbarProps> = ({
   onOpenProfile,
   onLogout,
   vacancies,
-  selectedVacancyId,
-  onSelectVacancy,
+  selectedVacancyId: _selectedVacancyId,
+  onSelectVacancy: _onSelectVacancy,
   onGoToPublicList,
   activeTab,
   setActiveTab,
+  publicViewMode: _publicViewMode = 'list',
 }) => {
   const isCompanyUser = Boolean(
     currentUser && (currentUser.role === 'company' || currentUser.role === 'admin')
@@ -65,9 +67,11 @@ export const Navbar: React.FC<NavbarProps> = ({
   const isAdminUser = Boolean(currentUser && currentUser.role === 'admin');
   const isCandidateUser = Boolean(currentUser && currentUser.role === 'candidate');
   const showCandidateNav = !isCompanyUser;
+  const showMobileSecondaryRow =
+    (showCandidateNav && isCandidateUser && Boolean(onOpenProfile)) || isCompanyUser;
 
   return (
-    <header className="sticky top-0 z-40 bg-[#f7f7f7] text-slate-800 border-b border-slate-200/80 shadow-sm w-full overflow-x-clip">
+    <header className="sticky top-0 z-40 bg-[#f7f7f7] text-slate-800 border-b border-slate-200/80 shadow-sm w-full overflow-visible">
       <div className="w-full max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 min-w-0">
         <div className="flex items-center justify-between h-15 sm:h-16 gap-3 sm:gap-4 min-w-0">
           {/* Corporate Logo */}
@@ -91,31 +95,6 @@ export const Navbar: React.FC<NavbarProps> = ({
               className="h-7 sm:h-9 md:h-10 w-auto max-w-[100px] sm:max-w-[155px] md:max-w-[190px] object-contain"
             />
           </button>
-
-          {/* Vacancy selector (only for public / candidate browsing on large screens) */}
-          {showCandidateNav && vacancies.length > 0 && (
-            <div className="hidden lg:flex items-center gap-2 bg-white px-3 py-1.5 rounded-lg border border-slate-200 text-xs min-w-0 flex-1 max-w-xs">
-              <span className="text-slate-500 font-semibold whitespace-nowrap hidden xl:inline shrink-0">
-                Convocatoria:
-              </span>
-              <select
-                value={selectedVacancyId}
-                onChange={(e) => onSelectVacancy(e.target.value)}
-                className="w-full min-w-0 bg-transparent text-red-700 font-bold focus:outline-none cursor-pointer truncate"
-                title="Seleccionar convocatoria activa"
-              >
-                {vacancies.map((vac) => (
-                  <option
-                    key={vac.id}
-                    value={vac.id}
-                    className="bg-white text-slate-800 font-medium"
-                  >
-                    {vac.title}
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
 
           {/* Right Navigation & Session Controls */}
           <div className="flex items-center gap-2 sm:gap-3 shrink-0 min-w-0">
@@ -276,50 +255,22 @@ export const Navbar: React.FC<NavbarProps> = ({
         </div>
 
         {/* Adaptive secondary row for smaller viewports */}
-        <div
-          className={`${
-            showCandidateNav ? 'lg:hidden' : 'md:hidden'
-          } pb-3 pt-2 border-t border-slate-200/80 flex flex-wrap items-center justify-between gap-2.5 min-w-0`}
-        >
-          {showCandidateNav && (
-            <>
-              <div className="flex items-center gap-1.5 bg-white px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs flex-1 min-w-[160px] max-w-md">
-                <span className="text-slate-500 font-semibold whitespace-nowrap shrink-0">
-                  Convocatoria:
-                </span>
-                <select
-                  value={selectedVacancyId}
-                  onChange={(e) => onSelectVacancy(e.target.value)}
-                  className="w-full min-w-0 bg-transparent text-red-700 font-bold focus:outline-none cursor-pointer truncate"
-                >
-                  {vacancies.map((vac) => (
-                    <option
-                      key={vac.id}
-                      value={vac.id}
-                      className="bg-white text-slate-800 font-medium"
-                    >
-                      {vac.title}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {isCandidateUser && onOpenProfile && (
-                <button
-                  type="button"
-                  onClick={onOpenProfile}
-                  className="md:hidden flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-white border border-slate-200 text-slate-700 whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  {isProfileComplete ? (
-                    <UserIcon className="w-3.5 h-3.5 shrink-0" />
-                  ) : (
-                    <AlertCircle className="w-3.5 h-3.5 text-[#D60000] shrink-0" />
-                  )}
-                  <span>Mi perfil</span>
-                </button>
-              )}
-            </>
-          )}
+        {showMobileSecondaryRow && (
+          <div className="md:hidden pb-3 pt-2 border-t border-slate-200/80 flex flex-wrap items-center justify-between gap-2.5 min-w-0">
+            {showCandidateNav && isCandidateUser && onOpenProfile && (
+              <button
+                type="button"
+                onClick={onOpenProfile}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-white border border-slate-200 text-slate-700 whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                {isProfileComplete ? (
+                  <UserIcon className="w-3.5 h-3.5 shrink-0" />
+                ) : (
+                  <AlertCircle className="w-3.5 h-3.5 text-[#D60000] shrink-0" />
+                )}
+                <span>Mi perfil</span>
+              </button>
+            )}
 
           {isCompanyUser && (
             <div className="flex flex-wrap items-center gap-2 w-full min-w-0">
@@ -374,7 +325,8 @@ export const Navbar: React.FC<NavbarProps> = ({
               )}
             </div>
           )}
-        </div>
+          </div>
+        )}
       </div>
     </header>
   );

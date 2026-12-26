@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Vacancy, VacancyExam, ExamQuestion, QuestionType, ExamApplicationMode } from '@/types/recruitment';
 import { BRAND_ASSETS, COMPANY_NAME_ENV } from '@/features/recruitment/data/initialData';
+import { VacancySelect } from '@/features/recruitment/components/admin/VacancySelect';
 import {
   LIKERT_OPTIONS,
   MINI_IPIP_SCORE_BANDS,
@@ -531,23 +532,16 @@ export const AdminVacancyExams: React.FC<AdminVacancyExamsProps> = ({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-end gap-3 w-full lg:w-auto min-w-0">
-          <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-200 w-full sm:w-auto sm:min-w-[220px] sm:max-w-xs min-w-0">
-            <label className="block text-[10px] uppercase tracking-wider font-bold text-slate-500 mb-1">
-              Seleccionar Convocatoria
-            </label>
-            <select
-              value={selectedVacancyId}
-              onChange={(e) => onSelectVacancy(e.target.value)}
-              className="w-full min-w-0 truncate bg-white text-slate-900 font-semibold text-xs px-3 py-1.5 rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-red-500"
-            >
-              {vacancies.map((v) => (
-                <option key={v.id} value={v.id}>
-                  {v.title}
-                </option>
-              ))}
-            </select>
+        <div className="flex flex-col gap-3 w-full min-w-0">
+          <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 w-full max-w-2xl min-w-0">
+            <VacancySelect
+              vacancies={vacancies}
+              selectedVacancyId={selectedVacancyId}
+              onSelectVacancy={onSelectVacancy}
+            />
           </div>
+
+          <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 min-w-0">
 
           <button
             type="button"
@@ -595,6 +589,7 @@ export const AdminVacancyExams: React.FC<AdminVacancyExamsProps> = ({
               </button>
             </>
           )}
+          </div>
         </div>
       </div>
 

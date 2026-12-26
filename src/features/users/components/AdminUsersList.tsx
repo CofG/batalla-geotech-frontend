@@ -467,14 +467,18 @@ export const AdminUsersList: React.FC<AdminUsersListProps> = ({
                           user.status === 'inactive' ? 'opacity-75 bg-slate-50/50' : ''
                         }`}
                       >
-                        <td className="py-4 px-5">
+                        <td className="py-4 px-5 max-w-[260px]">
                           <div className="flex items-center gap-3 min-w-0">
                             <span className="w-9 h-9 rounded-full bg-red-50 border border-red-200 text-[#D60000] text-[11px] font-extrabold flex items-center justify-center shrink-0">
                               {getInitials(user.fullName)}
                             </span>
-                            <div className="min-w-0">
-                              <div className="flex items-center gap-2">
-                                <span className="font-bold text-slate-900 truncate max-w-[200px]">
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-2 min-w-0">
+                                <span
+                                  title={user.fullName}
+                                  tabIndex={0}
+                                  className="text-sm font-bold text-slate-900 truncate focus:outline-none focus:underline"
+                                >
                                   {user.fullName}
                                 </span>
                                 {isSelf && (
@@ -483,10 +487,13 @@ export const AdminUsersList: React.FC<AdminUsersListProps> = ({
                                   </span>
                                 )}
                               </div>
-                              <div className="text-[11px] text-slate-500 truncate max-w-[240px]">
+                              <div
+                                title={user.email}
+                                className="text-xs text-slate-500 truncate mt-0.5"
+                              >
                                 {user.email}
                               </div>
-                              <div className="text-[10px] text-slate-400">
+                              <div className="text-[11px] text-slate-400">
                                 Acceso: {user.authProvider === 'google' ? 'Google' : 'Correo y contraseña'}
                               </div>
                             </div>
@@ -629,13 +636,17 @@ export const AdminUsersList: React.FC<AdminUsersListProps> = ({
                   }`}
                 >
                   <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-center gap-3 min-w-0">
+                    <div className="flex items-center gap-3 min-w-0 flex-1">
                       <span className="w-10 h-10 rounded-full bg-red-50 border border-red-200 text-[#D60000] text-xs font-extrabold flex items-center justify-center shrink-0">
                         {getInitials(user.fullName)}
                       </span>
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <h3 className="text-sm font-extrabold text-slate-900 truncate">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <h3
+                            title={user.fullName}
+                            tabIndex={0}
+                            className="text-sm font-extrabold text-slate-900 truncate focus:outline-none focus:underline"
+                          >
                             {user.fullName}
                           </h3>
                           {isSelf && (
@@ -644,7 +655,12 @@ export const AdminUsersList: React.FC<AdminUsersListProps> = ({
                             </span>
                           )}
                         </div>
-                        <p className="text-xs text-slate-500 break-all">{user.email}</p>
+                        <p
+                          title={user.email}
+                          className="text-xs text-slate-500 truncate mt-0.5"
+                        >
+                          {user.email}
+                        </p>
                       </div>
                     </div>
 

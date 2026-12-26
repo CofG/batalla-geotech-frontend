@@ -72,8 +72,7 @@ export const ApplicationDocumentsReview: React.FC<ApplicationDocumentsReviewProp
                 (doc.fileUrl.startsWith('blob:') ||
                   doc.fileUrl.startsWith('http') ||
                   doc.fileUrl.startsWith('/api/') ||
-                  doc.fileUrl.startsWith('data:application/pdf') ||
-                  doc.fileUrl.startsWith('data:image/'))
+                  doc.fileUrl.startsWith('data:'))
             );
             const downloadUrl =
               hasFileUrl && doc.fileUrl.startsWith('/api/')
@@ -155,7 +154,7 @@ export const ApplicationDocumentsReview: React.FC<ApplicationDocumentsReviewProp
                       </a>
                     ) : (
                       <span className="px-2.5 py-1.5 bg-slate-100 text-slate-500 rounded-lg text-[10px] font-bold">
-                        Demo PDF
+                        Sin archivo disponible
                       </span>
                     )}
 
@@ -163,18 +162,20 @@ export const ApplicationDocumentsReview: React.FC<ApplicationDocumentsReviewProp
                       <>
                         <button
                           type="button"
+                          disabled={status === 'Aprobado'}
                           onClick={() => {
+                            if (status === 'Aprobado') return;
                             if (rejectingDocId === doc.documentId) setRejectingDocId(null);
                             onReviewDocument(application.id, doc.documentId, 'Aprobado');
                           }}
-                          className={`px-3 py-2 rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer border transition-colors ${
+                          className={`px-3 py-2 rounded-lg text-xs font-bold flex items-center gap-1.5 border transition-colors ${
                             status === 'Aprobado'
-                              ? 'bg-emerald-600 text-white border-emerald-700'
-                              : 'bg-white hover:bg-emerald-50 text-emerald-700 border-emerald-300'
+                              ? 'bg-emerald-600 text-white border-emerald-700 cursor-default opacity-80'
+                              : 'bg-white hover:bg-emerald-50 text-emerald-700 border-emerald-300 cursor-pointer'
                           }`}
                         >
                           <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                          <span>Aprobar</span>
+                          <span>{status === 'Aprobado' ? 'Aprobado' : 'Aprobar'}</span>
                         </button>
                         <button
                           type="button"

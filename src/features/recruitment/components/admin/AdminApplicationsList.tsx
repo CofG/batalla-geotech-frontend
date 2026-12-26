@@ -3,9 +3,11 @@ import { JobApplication, Vacancy, ExamSubmission, DocumentReviewStatus } from '@
 import { BRAND_ASSETS, COMPANY_NAME_ENV } from '@/features/recruitment/data/initialData';
 import { ApplicationDetailModal } from '@/features/recruitment/components/admin/applications/ApplicationDetailModal';
 import { PaginationBar } from '@/features/recruitment/components/admin/PaginationBar';
+import { VacancySelect } from '@/features/recruitment/components/admin/VacancySelect';
+import { composeCandidateNames, splitCandidateNames } from '@/utils/profileValidation';
 import {
   Search, FileText, Clock, Award, Phone, Mail, MapPin, Eye, Pencil,
-  Lock, Unlock, Trash2, ClipboardList, ChevronLeft, ChevronRight,
+  Lock, Unlock, Trash2, ClipboardList, ChevronRight,
 } from 'lucide-react';
 
 interface AdminApplicationsListProps {
@@ -106,17 +108,17 @@ export const AdminApplicationsList: React.FC<AdminApplicationsListProps> = ({
         </div>
 
         {/* Fluid Vacancy Selector & Action Buttons */}
-        <div className="flex flex-wrap items-stretch sm:items-end gap-3 sm:gap-3.5 pt-4 border-t border-slate-100 min-w-0">
+        <div className="flex flex-col gap-3.5 pt-4 border-t border-slate-100 min-w-0">
           {vacancies.length > 0 && (
-            <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 w-full lg:w-auto lg:min-w-[250px] lg:max-w-xs min-w-0 shrink-0">
-              <label className="block text-[10px] uppercase tracking-wider font-bold text-slate-500 mb-1.5">Seleccionar Convocatoria</label>
-              <select
-                value={selectedVacancyId}
-                onChange={(e) => { setConfirmDeleteVacancy(false); onSelectVacancy(e.target.value); }}
-                className="w-full min-w-0 truncate bg-white text-slate-900 font-semibold text-xs px-3 py-2 rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-red-500"
-              >
-                {vacancies.map((v) => <option key={v.id} value={v.id}>{v.status === 'cerrada' ? `[Cerrada] ${v.title}` : v.title}</option>)}
-              </select>
+            <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-200 w-full max-w-2xl min-w-0">
+              <VacancySelect
+                vacancies={vacancies}
+                selectedVacancyId={selectedVacancyId}
+                onSelectVacancy={(id) => {
+                  setConfirmDeleteVacancy(false);
+                  onSelectVacancy(id);
+                }}
+              />
             </div>
           )}
 
@@ -192,13 +194,22 @@ export const AdminApplicationsList: React.FC<AdminApplicationsListProps> = ({
             const totalStages = Math.max(1, activeVacancy?.selectionProcess?.length || 1);
             const currentStage = Math.min(app.currentStageIndex ?? 0, totalStages - 1);
             const stageLabel = activeVacancy?.selectionProcess?.[currentStage] || `Etapa ${currentStage + 1}`;
+            const candidateFullName =
+              composeCandidateNames(splitCandidateNames(app.candidateProfile)).fullName ||
+              `${app.candidateProfile.firstName} ${app.candidateProfile.lastName}`.trim();
             return (
               <div key={app.id} className="bg-white rounded-2xl border border-slate-200 shadow-sm hover:shadow-md transition-all p-5 sm:p-6 space-y-4 sm:space-y-5 flex flex-col justify-between min-w-0">
                 <div className="space-y-3 min-w-0">
                   <div className="flex items-start justify-between gap-3 min-w-0">
                     <div className="min-w-0 flex-1 space-y-1">
-                      <h3 className="text-base font-bold text-slate-900 leading-tight break-words">{app.candidateProfile.firstName} {app.candidateProfile.lastName}</h3>
-                      <p className="text-xs text-slate-500 flex items-center gap-1.5 min-w-0"><Mail className="w-3.5 h-3.5 text-slate-400 shrink-0" /><span className="truncate">{app.candidateProfile.email}</span></p>
+                      <h3
+                        title={candidateFullName}
+                        tabIndex={0}
+                        className="text-base font-bold text-slate-900 truncate focus:outline-none focus:underline"
+                      >
+                        {candidateFullName}
+                      </h3>
+                      <p className="text-xs text-slate-500 flex items-center gap-1.5 min-w-0"><Mail className="w-3.5 h-3.5 text-slate-400 shrink-0" /><span title={app.candidateProfile.email} className="truncate">{app.candidateProfile.email}</span></p>
                     </div>
                     <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-black bg-amber-500/10 text-amber-700 border border-amber-500/30 shrink-0 whitespace-nowrap"><Award className="w-3.5 h-3.5 text-amber-600 shrink-0" /><span>{app.matchScorePercentage}% Match</span></span>
                   </div>
@@ -220,10 +231,15 @@ export const AdminApplicationsList: React.FC<AdminApplicationsListProps> = ({
                     <div className="flex items-center justify-between gap-2 text-[11px]">
                       <span className="font-bold text-emerald-700 truncate">Etapa {currentStage + 1}/{totalStages} completada</span>
                       {onUpdateStage && (
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          <button type="button" disabled={currentStage <= 0} onClick={() => onUpdateStage(app.id, currentStage - 1)} className="p-1 rounded border border-slate-200 text-slate-600 hover:bg-slate-100 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed" title="Retroceder etapa"><ChevronLeft className="w-3.5 h-3.5" /></button>
-                          <button type="button" disabled={currentStage >= totalStages - 1} onClick={() => onUpdateStage(app.id, currentStage + 1)} className="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-bold flex items-center gap-1 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed" title="Avanzar etapa"><span>Avanzar</span><ChevronRight className="w-3 h-3" /></button>
-                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedAppId(app.id)}
+                          className="px-2.5 py-1 rounded bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 text-[10px] font-bold flex items-center gap-1 cursor-pointer shrink-0"
+                          title="Abrir expediente para gestionar etapas"
+                        >
+                          <span>Gestionar etapa</span>
+                          <ChevronRight className="w-3 h-3" />
+                        </button>
                       )}
                     </div>
                     <div className="text-[10px] text-slate-500 truncate" title={stageLabel}>{stageLabel}</div>

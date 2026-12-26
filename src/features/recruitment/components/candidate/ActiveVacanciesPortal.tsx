@@ -55,14 +55,14 @@ export const ActiveVacanciesPortal: React.FC<ActiveVacanciesPortalProps> = ({
                 Convocatorias Activas
               </span>
               <span className="px-3 py-1 rounded-full bg-slate-100 text-slate-700 border border-slate-200 text-xs font-bold">
-                {activeVacancies.length} {activeVacancies.length === 1 ? 'oferta disponible' : 'ofertas disponibles'}
+                {activeVacancies.length} {activeVacancies.length === 1 ? 'convocatoria disponible' : 'convocatorias disponibles'}
               </span>
             </div>
             <h1 className="text-xl sm:text-3xl font-extrabold text-slate-900 tracking-tight break-words">
               Oportunidades Laborales en {COMPANY_NAME_ENV}
             </h1>
             <p className="text-xs sm:text-sm text-slate-600 max-w-2xl leading-relaxed break-words">
-              Explora nuestras vacantes vigentes, revisa los requisitos y etapas del proceso, y postula en línea de forma directa.
+              Explora nuestras convocatorias vigentes, revisa los requisitos y etapas del proceso, y postula en línea de forma directa.
             </p>
           </div>
 

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Vacancy, JobApplication, User, UserRole, VacancyExam, ExamSubmission } from '@/types/recruitment';
 import { BRAND_ASSETS, COMPANY_NAME_ENV, DEFAULT_ABOUT_COMPANY_IMAGE } from '@/features/recruitment/data/initialData';
 import { CandidateExamModal } from '@/features/recruitment/components/candidate/CandidateExamModal';
@@ -6,12 +6,14 @@ import { SelectionStagesTimeline } from '@/features/recruitment/components/candi
 import { CandidateExamsSection } from '@/features/recruitment/components/candidate/CandidateExamsSection';
 import { CandidateDocumentsSection } from '@/features/recruitment/components/candidate/CandidateDocumentsSection';
 import {
-  Building2, MapPin, Briefcase, CheckCircle2, ChevronRight, Award,
+  Building2, MapPin, Briefcase, CheckCircle2, ChevronRight, ChevronDown, Check, Award,
   HeartHandshake, AlertCircle, AlertTriangle, Lock, Unlock, Trash2, Eye, Undo2, ArrowLeft, Pencil,
 } from 'lucide-react';
 
 interface JobPublicViewProps {
   vacancy: Vacancy;
+  activeVacancies?: Vacancy[];
+  onSelectVacancy?: (vacancyId: string) => void;
   currentUser: User | null;
   currentRole: UserRole;
   existingApplication: JobApplication | undefined;
@@ -39,6 +41,8 @@ interface JobPublicViewProps {
 
 export const JobPublicView: React.FC<JobPublicViewProps> = ({
   vacancy,
+  activeVacancies = [],
+  onSelectVacancy,
   currentUser,
   currentRole,
   existingApplication,
@@ -58,6 +62,26 @@ export const JobPublicView: React.FC<JobPublicViewProps> = ({
   const [confirmWithdraw, setConfirmWithdraw] = useState(false);
   const [activeExamToTake, setActiveExamToTake] = useState<VacancyExam | null>(null);
   const [aboutImageError, setAboutImageError] = useState(false);
+  const [isSwitcherOpen, setIsSwitcherOpen] = useState(false);
+  const switcherRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!isSwitcherOpen) return;
+    const handleMouseDown = (e: MouseEvent) => {
+      if (switcherRef.current && !switcherRef.current.contains(e.target as Node)) {
+        setIsSwitcherOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsSwitcherOpen(false);
+    };
+    document.addEventListener('mousedown', handleMouseDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleMouseDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isSwitcherOpen]);
 
   const aboutImageSrc = vacancy.aboutCompanyImage || DEFAULT_ABOUT_COMPANY_IMAGE;
   useEffect(() => setAboutImageError(false), [vacancy.id, aboutImageSrc]);
@@ -84,16 +108,86 @@ export const JobPublicView: React.FC<JobPublicViewProps> = ({
 
   return (
     <div className="w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6 sm:space-y-8 animate-fade-in min-w-0">
-      {!isCompanyMode && onBackToList && (
+      {!isCompanyMode && (onBackToList || (activeVacancies.length > 1 && onSelectVacancy)) && (
         <div className="flex flex-wrap items-center justify-between gap-3 min-w-0">
-          <button
-            type="button"
-            onClick={onBackToList}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white hover:bg-slate-50 text-slate-700 hover:text-[#D60000] border border-slate-200 text-xs font-bold shadow-xs transition-colors cursor-pointer"
-          >
-            <ArrowLeft className="w-4 h-4 shrink-0" />
-            <span>Volver a Convocatorias Activas</span>
-          </button>
+          {onBackToList ? (
+            <button
+              type="button"
+              onClick={onBackToList}
+              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white hover:bg-red-50/60 text-slate-700 hover:text-red-700 border border-slate-200 hover:border-red-200 text-sm font-medium shadow-xs transition-colors cursor-pointer"
+            >
+              <ArrowLeft className="w-4 h-4 shrink-0" />
+              <span>Volver a convocatorias</span>
+            </button>
+          ) : (
+            <div />
+          )}
+
+          {activeVacancies.length > 1 && onSelectVacancy && (
+            <div ref={switcherRef} className="relative min-w-0 max-w-full">
+              <button
+                type="button"
+                onClick={() => setIsSwitcherOpen((prev) => !prev)}
+                aria-haspopup="listbox"
+                aria-expanded={isSwitcherOpen}
+                title={vacancy.title}
+                className={`h-10 px-3.5 rounded-xl border bg-white shadow-xs transition inline-flex items-center gap-2 cursor-pointer max-w-full focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500/20 focus-visible:border-red-400 ${
+                  isSwitcherOpen
+                    ? 'border-red-400 ring-2 ring-red-500/20'
+                    : 'border-slate-200 hover:border-slate-300'
+                }`}
+              >
+                <Briefcase className="w-4 h-4 text-[#D60000] shrink-0" aria-hidden="true" />
+                <span className="text-xs font-medium text-slate-500 whitespace-nowrap shrink-0 hidden sm:inline">
+                  Cambiar convocatoria:
+                </span>
+                <span className="text-sm font-semibold text-slate-900 truncate max-w-[180px] sm:max-w-[240px]">
+                  {vacancy.title}
+                </span>
+                <ChevronDown
+                  className={`w-4 h-4 text-slate-400 shrink-0 transition-transform duration-150 ${
+                    isSwitcherOpen ? 'rotate-180' : ''
+                  }`}
+                  aria-hidden="true"
+                />
+              </button>
+
+              {isSwitcherOpen && (
+                <div
+                  role="listbox"
+                  aria-label="Cambiar convocatoria"
+                  className="absolute right-0 top-full mt-1.5 z-50 min-w-[240px] max-w-[320px] max-h-64 overflow-y-auto rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg"
+                >
+                  {activeVacancies.map((vac) => {
+                    const isSelected = vac.id === vacancy.id;
+                    return (
+                      <button
+                        key={vac.id}
+                        type="button"
+                        role="option"
+                        aria-selected={isSelected}
+                        title={vac.title}
+                        onClick={() => {
+                          onSelectVacancy(vac.id);
+                          setIsSwitcherOpen(false);
+                        }}
+                        className={`w-full flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm transition cursor-pointer ${
+                          isSelected
+                            ? 'bg-red-50 text-red-700 font-semibold'
+                            : 'text-slate-700 hover:bg-slate-50 hover:text-slate-900'
+                        }`}
+                      >
+                        <span className="truncate min-w-0">{vac.title}</span>
+                        {isSelected && (
+                          <Check className="w-4 h-4 text-red-600 shrink-0" aria-hidden="true" />
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
         </div>
       )}
 

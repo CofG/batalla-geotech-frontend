@@ -56,6 +56,7 @@ export const ApplicationDetailModal: React.FC<ApplicationDetailModalProps> = ({
   const [expandedExamIds, setExpandedExamIds] = useState<string[]>([]);
   const [stageValidationError, setStageValidationError] = useState<string | null>(null);
   const [showAdvanceAfterDocsModal, setShowAdvanceAfterDocsModal] = useState(false);
+  const [pendingRollbackStage, setPendingRollbackStage] = useState<number | null>(null);
 
   const [isEmailComposerOpen, setIsEmailComposerOpen] = useState(false);
   const [emailSubject, setEmailSubject] = useState('');
@@ -68,6 +69,7 @@ export const ApplicationDetailModal: React.FC<ApplicationDetailModalProps> = ({
     setExpandedExamIds([]);
     setStageValidationError(null);
     setShowAdvanceAfterDocsModal(false);
+    setPendingRollbackStage(null);
     setIsEmailComposerOpen(false);
     setEmailSubject('');
     setEmailMessage('');
@@ -276,6 +278,9 @@ export const ApplicationDetailModal: React.FC<ApplicationDetailModalProps> = ({
           stages={stages}
           validationError={stageValidationError}
           onUpdateStage={onUpdateStage ? handleAttemptAdvanceStage : undefined}
+          onRequestRollback={
+            onUpdateStage ? (prevIdx) => setPendingRollbackStage(prevIdx) : undefined
+          }
         />
 
         {/* Attached Documents Review */}
@@ -741,6 +746,54 @@ export const ApplicationDetailModal: React.FC<ApplicationDetailModalProps> = ({
 
           <button onClick={onClose} className="px-6 py-3 bg-slate-800 hover:bg-slate-700 text-white rounded-xl text-sm font-bold cursor-pointer self-end sm:self-auto">Cerrar Expediente</button>
         </div>
+
+        {/* Controlled Rollback Confirmation Modal */}
+        {pendingRollbackStage !== null && onUpdateStage && (
+          <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
+            <div
+              role="alertdialog"
+              aria-modal="true"
+              className="w-full max-w-md bg-white rounded-2xl border border-slate-200 shadow-2xl p-6 space-y-4"
+            >
+              <div className="flex items-start gap-3">
+                <span className="p-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-700 shrink-0">
+                  <AlertTriangle className="w-5 h-5" />
+                </span>
+                <div className="space-y-1.5">
+                  <h4 className="text-base font-extrabold text-slate-900">
+                    Confirmar retroceso de etapa
+                  </h4>
+                  <p className="text-xs text-slate-600 leading-relaxed">
+                    ¿Seguro que deseas retroceder al postulante de{' '}
+                    <strong className="text-slate-900">«{stages[currentStage]}»</strong> a{' '}
+                    <strong className="text-slate-900">«{stages[pendingRollbackStage]}»</strong>? Este cambio se reflejará en su línea de tiempo.
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center justify-end gap-2.5 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setPendingRollbackStage(null)}
+                  className="px-4 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const targetStage = pendingRollbackStage;
+                    setPendingRollbackStage(null);
+                    setStageValidationError(null);
+                    onUpdateStage(application.id, targetStage);
+                  }}
+                  className="px-4 py-2 rounded-xl bg-[#D60000] hover:bg-red-700 text-white text-xs font-extrabold cursor-pointer"
+                >
+                  Confirmar retroceso
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Assisted Advance Confirmation Modal after all mandatory docs approved */}
         {showAdvanceAfterDocsModal && onUpdateStage && (
