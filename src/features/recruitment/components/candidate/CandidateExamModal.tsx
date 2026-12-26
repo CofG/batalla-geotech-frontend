@@ -24,6 +24,7 @@ import {
   AlertTriangle,
   ShieldAlert,
   ClipboardCheck,
+  Clock,
 } from 'lucide-react';
 
 interface CandidateExamModalProps {
@@ -52,6 +53,11 @@ export const CandidateExamModal: React.FC<CandidateExamModalProps> = ({
   const [isWarningModalOpen, setIsWarningModalOpen] = useState<boolean>(false);
   const [hasAcceptedTerms, setHasAcceptedTerms] = useState(false);
   const [hasStarted, setHasStarted] = useState(false);
+  const durationMinutes =
+    exam?.durationMinutes && exam.durationMinutes >= 1
+      ? Math.floor(exam.durationMinutes)
+      : 30;
+  const [remainingSeconds, setRemainingSeconds] = useState<number>(durationMinutes * 60);
 
   // Refs to ensure auto-submit reads the latest registered answers without stale closures
   const selectedOptionsRef = useRef<Record<string, number[]>>({});
@@ -88,7 +94,8 @@ export const CandidateExamModal: React.FC<CandidateExamModalProps> = ({
       currentLikert: Record<string, number>,
       currentSjt: Record<string, { best?: number; worst?: number }>,
       finalWarnings: number,
-      autoSubmitted: boolean
+      autoSubmitted: boolean,
+      autoSubmittedByTimeout = false
     ): ExamSubmission => {
       const currentExamCategory = detectPsychometricExamCategory(currentExam);
       if (currentExamCategory === 'mini_ipip') {
@@ -116,6 +123,7 @@ export const CandidateExamModal: React.FC<CandidateExamModalProps> = ({
           needsManualReview: false,
           warningsCount: finalWarnings,
           autoSubmittedByWarnings: autoSubmitted,
+          autoSubmittedByTimeout,
           traitScores,
         };
       }
@@ -157,6 +165,7 @@ export const CandidateExamModal: React.FC<CandidateExamModalProps> = ({
           needsManualReview: false,
           warningsCount: finalWarnings,
           autoSubmittedByWarnings: autoSubmitted,
+          autoSubmittedByTimeout,
           profileLabel: getSituationalProfileLabel(totalScore),
         };
       }
@@ -215,6 +224,7 @@ export const CandidateExamModal: React.FC<CandidateExamModalProps> = ({
         needsManualReview,
         warningsCount: finalWarnings,
         autoSubmittedByWarnings: autoSubmitted,
+        autoSubmittedByTimeout,
       };
     },
     []
@@ -232,6 +242,7 @@ export const CandidateExamModal: React.FC<CandidateExamModalProps> = ({
       setIsWarningModalOpen(false);
       setHasAcceptedTerms(false);
       setHasStarted(false);
+      setRemainingSeconds(durationMinutes * 60);
       selectedOptionsRef.current = {};
       textAnswersRef.current = {};
       likertValuesRef.current = {};
@@ -243,7 +254,43 @@ export const CandidateExamModal: React.FC<CandidateExamModalProps> = ({
       setHasAcceptedTerms(false);
       setHasStarted(false);
     }
-  }, [isOpen, exam?.id]);
+  }, [isOpen, exam?.id, durationMinutes]);
+
+  // Countdown timer when exam is active
+  useEffect(() => {
+    if (!isOpen || !exam || !hasStarted) return;
+
+    const timer = window.setInterval(() => {
+      if (hasSubmittedRef.current) {
+        window.clearInterval(timer);
+        return;
+      }
+      setRemainingSeconds((prev) => {
+        if (prev <= 1) {
+          window.clearInterval(timer);
+          if (!hasSubmittedRef.current) {
+            hasSubmittedRef.current = true;
+            const timeoutSubmission = buildSubmission(
+              exam,
+              selectedOptionsRef.current,
+              textAnswersRef.current,
+              likertValuesRef.current,
+              sjtSelectionsRef.current,
+              warningsCountRef.current,
+              false,
+              true
+            );
+            onSubmitExam(timeoutSubmission);
+            onClose();
+          }
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+
+    return () => window.clearInterval(timer);
+  }, [isOpen, exam, hasStarted, buildSubmission, onSubmitExam, onClose]);
 
   // Proctoring: block Escape, warn on beforeunload, and count tab switches / window blur (max 3)
   useEffect(() => {
@@ -482,11 +529,17 @@ export const CandidateExamModal: React.FC<CandidateExamModalProps> = ({
                     Condiciones de Evaluación
                   </h2>
                   <p className="mt-1 text-base font-bold text-[#D60000] sm:text-lg">{exam.title}</p>
-                  <p className="mt-1 text-sm font-medium text-slate-500">
-                    {exam.questions.length}{' '}
-                    {examCategory === 'situational_judgment'
-                      ? exam.questions.length === 1 ? 'escenario' : 'escenarios'
-                      : exam.questions.length === 1 ? 'pregunta' : 'preguntas'}
+                  <p className="mt-1 text-sm font-medium text-slate-500 flex flex-wrap items-center gap-3">
+                    <span>
+                      {exam.questions.length}{' '}
+                      {examCategory === 'situational_judgment'
+                        ? exam.questions.length === 1 ? 'escenario' : 'escenarios'
+                        : exam.questions.length === 1 ? 'pregunta' : 'preguntas'}
+                    </span>
+                    <span className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-0.5 text-xs font-extrabold text-blue-800">
+                      <Clock className="h-3.5 w-3.5 shrink-0" />
+                      Tiempo límite: {durationMinutes} {durationMinutes === 1 ? 'minuto' : 'minutos'}
+                    </span>
                   </p>
                 </div>
               </div>
@@ -569,9 +622,26 @@ export const CandidateExamModal: React.FC<CandidateExamModalProps> = ({
             {exam.description && <p className="text-xs text-slate-600">{exam.description}</p>}
           </div>
 
-          <div className="shrink-0 flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-100 border border-slate-200 text-[11px] font-bold text-slate-700">
-            <ShieldAlert className="w-3.5 h-3.5 text-[#D60000]" />
-            <span>Modo supervisado</span>
+          <div className="shrink-0 flex flex-wrap items-center gap-2.5">
+            <div
+              aria-live="polite"
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-extrabold tabular-nums ${
+                remainingSeconds <= 120
+                  ? 'bg-red-100 border-red-300 text-[#D60000] animate-pulse'
+                  : 'bg-blue-50 border-blue-200 text-blue-900'
+              }`}
+              title="Tiempo restante"
+            >
+              <Clock className="w-3.5 h-3.5 shrink-0" />
+              <span>
+                {String(Math.floor(remainingSeconds / 60)).padStart(2, '0')}:
+                {String(remainingSeconds % 60).padStart(2, '0')}
+              </span>
+            </div>
+            <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-100 border border-slate-200 text-[11px] font-bold text-slate-700">
+              <ShieldAlert className="w-3.5 h-3.5 text-[#D60000]" />
+              <span>Modo supervisado</span>
+            </div>
           </div>
         </div>
 

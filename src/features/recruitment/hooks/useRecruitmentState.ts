@@ -24,11 +24,11 @@ import {
 
 export { getStageIndexForStatus, getStatusForStageIndex };
 
-export function useRecruitmentState() {
+export function useRecruitmentState(initialVacancyId = '') {
   const [vacancies, setVacancies] = useState<Vacancy[]>([]);
   const [vacancyTemplates, setVacancyTemplates] = useState<VacancyTemplate[]>([]);
   const [applications, setApplications] = useState<JobApplication[]>([]);
-  const [selectedVacancyId, setSelectedVacancyId] = useState<string>('');
+  const [selectedVacancyId, setSelectedVacancyId] = useState<string>(initialVacancyId);
   const [isLoading, setIsLoading] = useState<boolean>(true);
 
   const [currentUser, setCurrentUser] = useState<User | null>(null);
@@ -98,6 +98,48 @@ export function useRecruitmentState() {
     },
     []
   );
+
+  const refreshDataSilently = useCallback(async () => {
+    if (!currentUser) return;
+    const isStaff = currentUser.role === 'company' || currentUser.role === 'admin';
+    if (!isStaff) return;
+    try {
+      const [vacList, appsList, tplList] = await Promise.all([
+        recruitmentService.fetchVacancies(),
+        recruitmentService.fetchApplications(),
+        recruitmentService.fetchTemplates(),
+      ]);
+      setVacancies(vacList);
+      setApplications(appsList);
+      setVacancyTemplates(tplList);
+      setSelectedVacancyId((prev) =>
+        prev && vacList.some((v) => v.id === prev) ? prev : vacList[0]?.id || ''
+      );
+    } catch {
+      // Silent background refresh ignores transient errors to avoid disturbing the user
+    }
+  }, [currentUser]);
+
+  // Automatic background refresh every 15s (only when visible) and on window focus for staff
+  useEffect(() => {
+    if (!canManageCompany) return;
+
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void refreshDataSilently();
+      }
+    }, 15000);
+
+    const handleFocus = () => {
+      void refreshDataSilently();
+    };
+    window.addEventListener('focus', handleFocus);
+
+    return () => {
+      window.clearInterval(intervalId);
+      window.removeEventListener('focus', handleFocus);
+    };
+  }, [canManageCompany, refreshDataSilently]);
 
   // Initial hydration from Express + PostgreSQL
   useEffect(() => {
@@ -547,9 +589,11 @@ export function useRecruitmentState() {
         })
       );
       showToast(
-        graded.autoSubmittedByWarnings
-          ? 'Evaluación cerrada y enviada automáticamente por alcanzar el límite de 3 advertencias.'
-          : '¡Prueba enviada y calificada correctamente!'
+        graded.autoSubmittedByTimeout
+          ? 'Tiempo límite finalizado. Tu evaluación se envió automáticamente.'
+          : graded.autoSubmittedByWarnings
+            ? 'Evaluación cerrada y enviada automáticamente por alcanzar el límite de 3 advertencias.'
+            : '¡Prueba enviada y calificada correctamente!'
       );
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'No se pudo enviar la evaluación.');

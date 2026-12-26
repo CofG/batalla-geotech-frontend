@@ -109,7 +109,7 @@ export const AdminApplicationsList: React.FC<AdminApplicationsListProps> = ({
         <div className="flex flex-wrap items-stretch sm:items-end gap-3 sm:gap-3.5 pt-4 border-t border-slate-100 min-w-0">
           {vacancies.length > 0 && (
             <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 w-full lg:w-auto lg:min-w-[250px] lg:max-w-xs min-w-0 shrink-0">
-              <label className="block text-[10px] uppercase tracking-wider font-bold text-slate-500 mb-1.5">Seleccionar Vacante</label>
+              <label className="block text-[10px] uppercase tracking-wider font-bold text-slate-500 mb-1.5">Seleccionar Convocatoria</label>
               <select
                 value={selectedVacancyId}
                 onChange={(e) => { setConfirmDeleteVacancy(false); onSelectVacancy(e.target.value); }}

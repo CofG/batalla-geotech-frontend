@@ -8,7 +8,6 @@ import {
   CandidateProfileInput,
 } from '@/types/recruitment';
 import { apiRequest, setSessionToken } from '@/services/apiClient';
-import { signInWithGoogle, firebaseLogOut } from '@/lib/firebase';
 import { isCandidateProfileComplete } from '@/utils/profileValidation';
 
 export { isCandidateProfileComplete };
@@ -55,17 +54,6 @@ export const authService = {
     return res;
   },
 
-  /** Google Sign-In via Firebase Auth + POST /api/auth/firebase */
-  async loginWithGoogle(): Promise<AuthResponse> {
-    const { idToken } = await signInWithGoogle();
-    const res = await apiRequest<AuthResponse>('/api/auth/firebase', {
-      method: 'POST',
-      body: JSON.stringify({ idToken }),
-    });
-    if (res.token) setSessionToken(res.token);
-    return res;
-  },
-
   /** POST /api/auth/setup-admin — solo disponible si no existe ninguna cuenta Empresa/TI */
   async setupInitialAdmin(input: {
     email: string;
@@ -88,11 +76,6 @@ export const authService = {
       // Clear client state even if server is temporarily unreachable
     }
     setSessionToken(null);
-    try {
-      await firebaseLogOut();
-    } catch {
-      // Ignore Firebase sign-out errors
-    }
   },
 
   /** POST /api/auth/forgot-password */

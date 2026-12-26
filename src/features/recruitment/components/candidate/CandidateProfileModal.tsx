@@ -10,6 +10,11 @@ import {
   getMaxAdultBirthDate,
   validateAdultBirthDate,
 } from '@/utils/ageValidation';
+import {
+  composeCandidateNames,
+  isValidDni,
+  splitCandidateNames,
+} from '@/utils/profileValidation';
 import { X, UserCheck, AlertCircle, Save } from 'lucide-react';
 
 interface CandidateProfileModalProps {
@@ -29,8 +34,11 @@ export const CandidateProfileModal: React.FC<CandidateProfileModalProps> = ({
   onClose,
   onSaveProfile,
 }) => {
+  const [dni, setDni] = useState('');
   const [firstName, setFirstName] = useState('');
-  const [lastName, setLastName] = useState('');
+  const [secondName, setSecondName] = useState('');
+  const [paternalLastName, setPaternalLastName] = useState('');
+  const [maternalLastName, setMaternalLastName] = useState('');
   const [phone, setPhone] = useState('');
   const [gender, setGender] = useState<CandidateProfileInput['gender']>('Preferir no decir');
   const [birthDate, setBirthDate] = useState('');
@@ -42,9 +50,12 @@ export const CandidateProfileModal: React.FC<CandidateProfileModalProps> = ({
 
   useEffect(() => {
     if (isOpen) {
-      const nameParts = currentUser.fullName.trim().split(/\s+/).filter(Boolean);
-      setFirstName(profile?.firstName || nameParts[0] || '');
-      setLastName(profile?.lastName || nameParts.slice(1).join(' ') || '');
+      const split = splitCandidateNames(profile, currentUser.fullName);
+      setDni(profile?.dni || currentUser.dni || '');
+      setFirstName(split.firstName);
+      setSecondName(split.secondName);
+      setPaternalLastName(split.paternalLastName);
+      setMaternalLastName(split.maternalLastName);
       setPhone(profile?.phone || '');
       setGender(profile?.gender || 'Preferir no decir');
       setBirthDate(profile?.birthDate || '');
@@ -63,9 +74,15 @@ export const CandidateProfileModal: React.FC<CandidateProfileModalProps> = ({
     e.preventDefault();
     setErrorMsg(null);
 
+    if (!isValidDni(dni)) {
+      setErrorMsg('El DNI es obligatorio y debe contener exactamente 8 dígitos numéricos.');
+      return;
+    }
+
     if (
       !firstName.trim() ||
-      !lastName.trim() ||
+      !paternalLastName.trim() ||
+      !maternalLastName.trim() ||
       !phone.trim() ||
       !birthDate.trim() ||
       !cityResidence.trim()
@@ -85,10 +102,22 @@ export const CandidateProfileModal: React.FC<CandidateProfileModalProps> = ({
       return;
     }
 
+    const composed = composeCandidateNames({
+      firstName,
+      secondName,
+      paternalLastName,
+      maternalLastName,
+    });
+
     try {
       onSaveProfile({
-        firstName: firstName.trim(),
-        lastName: lastName.trim(),
+        dni: dni.trim(),
+        firstName: composed.firstName,
+        secondName: composed.secondName || undefined,
+        paternalLastName: composed.paternalLastName,
+        maternalLastName: composed.maternalLastName,
+        lastName: composed.lastName,
+        fullName: composed.fullName,
         phone: phone.trim(),
         gender,
         birthDate: birthDate.trim(),
@@ -160,30 +189,77 @@ export const CandidateProfileModal: React.FC<CandidateProfileModalProps> = ({
           )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-5">
-            <div>
+            <div className="sm:col-span-2">
               <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                Nombres <span className="text-[#D60000]">*</span>
+                DNI <span className="text-[#D60000]">*</span>
               </label>
               <input
                 type="text"
+                inputMode="numeric"
+                pattern="\d{8}"
+                maxLength={8}
                 required
-                value={firstName}
-                onChange={(e) => setFirstName(e.target.value)}
-                placeholder="Ej. María Alejandra"
+                value={dni}
+                onChange={(e) => {
+                  setDni(e.target.value.replace(/\D/g, '').slice(0, 8));
+                  if (errorMsg) setErrorMsg(null);
+                }}
+                placeholder="Ej. 71234567 (8 dígitos)"
                 className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#D60000] focus:bg-white"
               />
             </div>
 
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                Apellidos <span className="text-[#D60000]">*</span>
+                Primer nombre <span className="text-[#D60000]">*</span>
               </label>
               <input
                 type="text"
                 required
-                value={lastName}
-                onChange={(e) => setLastName(e.target.value)}
-                placeholder="Ej. López Quispe"
+                value={firstName}
+                onChange={(e) => setFirstName(e.target.value)}
+                placeholder="Ej. María"
+                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#D60000] focus:bg-white"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                Segundo nombre <span className="text-slate-400 font-normal">(opcional)</span>
+              </label>
+              <input
+                type="text"
+                value={secondName}
+                onChange={(e) => setSecondName(e.target.value)}
+                placeholder="Ej. Alejandra"
+                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#D60000] focus:bg-white"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                Apellido paterno <span className="text-[#D60000]">*</span>
+              </label>
+              <input
+                type="text"
+                required
+                value={paternalLastName}
+                onChange={(e) => setPaternalLastName(e.target.value)}
+                placeholder="Ej. López"
+                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#D60000] focus:bg-white"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                Apellido materno <span className="text-[#D60000]">*</span>
+              </label>
+              <input
+                type="text"
+                required
+                value={maternalLastName}
+                onChange={(e) => setMaternalLastName(e.target.value)}
+                placeholder="Ej. Quispe"
                 className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#D60000] focus:bg-white"
               />
             </div>

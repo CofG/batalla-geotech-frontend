@@ -96,13 +96,13 @@ export const Navbar: React.FC<NavbarProps> = ({
           {showCandidateNav && vacancies.length > 0 && (
             <div className="hidden lg:flex items-center gap-2 bg-white px-3 py-1.5 rounded-lg border border-slate-200 text-xs min-w-0 flex-1 max-w-xs">
               <span className="text-slate-500 font-semibold whitespace-nowrap hidden xl:inline shrink-0">
-                Vacante:
+                Convocatoria:
               </span>
               <select
                 value={selectedVacancyId}
                 onChange={(e) => onSelectVacancy(e.target.value)}
                 className="w-full min-w-0 bg-transparent text-red-700 font-bold focus:outline-none cursor-pointer truncate"
-                title="Seleccionar vacante activa"
+                title="Seleccionar convocatoria activa"
               >
                 {vacancies.map((vac) => (
                   <option
@@ -285,7 +285,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             <>
               <div className="flex items-center gap-1.5 bg-white px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs flex-1 min-w-[160px] max-w-md">
                 <span className="text-slate-500 font-semibold whitespace-nowrap shrink-0">
-                  Vacante:
+                  Convocatoria:
                 </span>
                 <select
                   value={selectedVacancyId}

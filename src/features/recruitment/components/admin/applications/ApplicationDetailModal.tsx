@@ -25,8 +25,11 @@ import {
   Mail,
   Loader2,
   RefreshCw,
+  Clock,
+  AlertTriangle,
 } from 'lucide-react';
 import { recruitmentService } from '@/services/recruitmentService';
+import { composeCandidateNames, splitCandidateNames } from '@/utils/profileValidation';
 
 interface ApplicationDetailModalProps {
   application: JobApplication | null;
@@ -51,29 +54,69 @@ export const ApplicationDetailModal: React.FC<ApplicationDetailModalProps> = ({
   onReviewDocument,
 }) => {
   const [expandedExamIds, setExpandedExamIds] = useState<string[]>([]);
+  const [stageValidationError, setStageValidationError] = useState<string | null>(null);
+  const [showAdvanceAfterDocsModal, setShowAdvanceAfterDocsModal] = useState(false);
+
+  const [isEmailComposerOpen, setIsEmailComposerOpen] = useState(false);
+  const [emailSubject, setEmailSubject] = useState('');
+  const [emailMessage, setEmailMessage] = useState('');
   const [isSendingEmail, setIsSendingEmail] = useState(false);
   const [emailSent, setEmailSent] = useState(false);
   const [emailError, setEmailError] = useState<string | null>(null);
 
   useEffect(() => {
     setExpandedExamIds([]);
+    setStageValidationError(null);
+    setShowAdvanceAfterDocsModal(false);
+    setIsEmailComposerOpen(false);
+    setEmailSubject('');
+    setEmailMessage('');
     setIsSendingEmail(false);
     setEmailSent(false);
     setEmailError(null);
   }, [application?.id]);
 
+  if (!application) return null;
+
+  const candidateNames = composeCandidateNames(
+    splitCandidateNames(application.candidateProfile)
+  );
+  const candidateFullName =
+    candidateNames.fullName ||
+    `${application.candidateProfile.firstName} ${application.candidateProfile.lastName}`.trim();
+
+  const openEmailComposer = () => {
+    const vacancyTitle = activeVacancy?.title || 'nuestra convocatoria';
+    setEmailError(null);
+    if (!emailSubject.trim()) {
+      setEmailSubject(`Felicitaciones: Avanzaste en el proceso - ${vacancyTitle}`);
+    }
+    if (!emailMessage.trim()) {
+      setEmailMessage(
+        `Hola ${candidateFullName},\n\nTe saludamos de ${COMPANY_NAME_ENV}. Nos alegra informarte que has sido seleccionado/a para continuar con la siguiente etapa del proceso de selección para la convocatoria "${vacancyTitle}".\n\nEn breve nos pondremos en contacto contigo para coordinar los detalles.\n\nSaludos cordiales,\nEquipo de Recursos Humanos\n${COMPANY_NAME_ENV}`
+      );
+    }
+    setIsEmailComposerOpen(true);
+  };
+
   const handleSendSelectionEmail = async () => {
-    if (!application) return;
+    if (!emailSubject.trim() || !emailMessage.trim()) {
+      setEmailError('Completa el asunto y el mensaje antes de enviar el correo.');
+      return;
+    }
     setIsSendingEmail(true);
     setEmailError(null);
     try {
       await recruitmentService.sendSelectionEmail({
         applicationId: application.id,
         candidateEmail: application.candidateProfile.email,
-        candidateName: `${application.candidateProfile.firstName} ${application.candidateProfile.lastName}`.trim(),
+        candidateName: candidateFullName,
         vacancyTitle: activeVacancy?.title,
+        subject: emailSubject.trim(),
+        message: emailMessage.trim(),
       });
       setEmailSent(true);
+      setIsEmailComposerOpen(false);
     } catch (err) {
       setEmailSent(false);
       setEmailError(
@@ -86,9 +129,13 @@ export const ApplicationDetailModal: React.FC<ApplicationDetailModalProps> = ({
     }
   };
 
-  if (!application) return null;
-
   const examSubmissions = application.examSubmissions || [];
+  const configuredExams = activeVacancy?.exams || [];
+  const submittedExamIds = new Set(examSubmissions.map((s) => s.examId));
+  const pendingExams = configuredExams.filter((exam) => !submittedExamIds.has(exam.id));
+  const completedConfiguredCount = configuredExams.filter((exam) =>
+    submittedExamIds.has(exam.id)
+  ).length;
   const areAllExamsExpanded =
     examSubmissions.length > 0 &&
     examSubmissions.every((submission) => expandedExamIds.includes(submission.examId));
@@ -105,6 +152,89 @@ export const ApplicationDetailModal: React.FC<ApplicationDetailModalProps> = ({
       ].filter((d): d is NonNullable<typeof d> => Boolean(d));
 
   const stages = activeVacancy?.selectionProcess || [];
+  const currentStage = Math.min(
+    application.currentStageIndex ?? 0,
+    Math.max(0, stages.length - 1)
+  );
+
+  // Determine mandatory documents pending approval
+  const mandatoryReqDocs = (activeVacancy?.requiredDocuments || []).filter(
+    (d) => d.isMandatory
+  );
+  const countUnapprovedMandatoryDocs = (
+    overrideDocId?: string,
+    overrideStatus?: DocumentReviewStatus
+  ): number => {
+    const getStatus = (docId: string, fallback?: DocumentReviewStatus) => {
+      if (overrideDocId && docId === overrideDocId && overrideStatus) {
+        return overrideStatus;
+      }
+      return fallback || 'Pendiente de revisión';
+    };
+
+    if (mandatoryReqDocs.length > 0) {
+      return mandatoryReqDocs.filter((req) => {
+        const uploaded = docsToRender.find((d) => d.documentId === req.id);
+        if (!uploaded) return true;
+        return getStatus(uploaded.documentId, uploaded.status) !== 'Aprobado';
+      }).length;
+    }
+
+    return docsToRender.filter(
+      (d) => getStatus(d.documentId, d.status) !== 'Aprobado'
+    ).length;
+  };
+
+  const unapprovedMandatoryDocsCount = countUnapprovedMandatoryDocs();
+
+  const handleAttemptAdvanceStage = (appId: string, nextStageIndex: number) => {
+    if (!onUpdateStage) return;
+    if (nextStageIndex <= currentStage) return;
+
+    if (unapprovedMandatoryDocsCount > 0) {
+      setStageValidationError(
+        `No puedes avanzar de etapa todavía: faltan ${unapprovedMandatoryDocsCount} documento(s) obligatorio(s) por aprobar.`
+      );
+      return;
+    }
+
+    if (pendingExams.length > 0) {
+      setStageValidationError(
+        `No puedes avanzar de etapa todavía: el postulante tiene ${pendingExams.length} ${
+          pendingExams.length === 1 ? 'prueba pendiente' : 'pruebas pendientes'
+        } por rendir.`
+      );
+      return;
+    }
+
+    setStageValidationError(null);
+    onUpdateStage(appId, nextStageIndex);
+  };
+
+  const handleReviewDocumentWithPrompt = (
+    appId: string,
+    documentId: string,
+    status: DocumentReviewStatus,
+    comentarioRechazo?: string
+  ) => {
+    if (!onReviewDocument) return;
+    const prevUnapproved = countUnapprovedMandatoryDocs();
+    onReviewDocument(appId, documentId, status, comentarioRechazo);
+
+    if (status === 'Aprobado') {
+      const nextUnapproved = countUnapprovedMandatoryDocs(documentId, 'Aprobado');
+      if (
+        prevUnapproved > 0 &&
+        nextUnapproved === 0 &&
+        application.status !== 'Descartado' &&
+        currentStage <= 1 &&
+        currentStage < stages.length - 1
+      ) {
+        setStageValidationError(null);
+        setShowAdvanceAfterDocsModal(true);
+      }
+    }
+  };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-slate-900/50 backdrop-blur-sm animate-fade-in">
@@ -118,7 +248,7 @@ export const ApplicationDetailModal: React.FC<ApplicationDetailModalProps> = ({
               <span className="px-2.5 py-0.5 rounded bg-red-50 text-[#D60000] border border-red-200 font-bold text-[10px] uppercase">Expediente Completo del Candidato</span>
               <span className="text-xs text-slate-400">ID: {application.id}</span>
             </div>
-            <h2 className="text-xl font-extrabold text-slate-900">{application.candidateProfile.firstName} {application.candidateProfile.lastName}</h2>
+            <h2 className="text-xl font-extrabold text-slate-900">{candidateFullName}</h2>
           </div>
         </div>
 
@@ -127,6 +257,7 @@ export const ApplicationDetailModal: React.FC<ApplicationDetailModalProps> = ({
           <h3 className="text-sm font-bold uppercase tracking-wider text-slate-800 border-b border-slate-200 pb-2">Datos Personales Registrados</h3>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 text-sm">
             {[
+              ['DNI:', application.candidateProfile.dni || 'No registrado'],
               ['Correo:', application.candidateProfile.email],
               ['Teléfono:', application.candidateProfile.phone],
               ['Género:', application.candidateProfile.gender],
@@ -143,14 +274,15 @@ export const ApplicationDetailModal: React.FC<ApplicationDetailModalProps> = ({
         <ApplicationStageProgress
           application={application}
           stages={stages}
-          onUpdateStage={onUpdateStage}
+          validationError={stageValidationError}
+          onUpdateStage={onUpdateStage ? handleAttemptAdvanceStage : undefined}
         />
 
         {/* Attached Documents Review */}
         <ApplicationDocumentsReview
           application={application}
           docsToRender={docsToRender}
-          onReviewDocument={onReviewDocument}
+          onReviewDocument={onReviewDocument ? handleReviewDocumentWithPrompt : undefined}
         />
 
         {/* Self-Evaluation 0-5 */}
@@ -173,11 +305,37 @@ export const ApplicationDetailModal: React.FC<ApplicationDetailModalProps> = ({
           </div>
         </div>
 
-        {/* Exam Submissions */}
-        {application.examSubmissions && application.examSubmissions.length > 0 && (
+        {/* Exam Submissions & Pending Exams */}
+        {(configuredExams.length > 0 || examSubmissions.length > 0) && (
           <div className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800 flex items-center gap-2"><ClipboardList className="w-4 h-4 text-red-600" /><span>Pruebas Dinámicas & Revisión Manual</span></h3>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800 flex items-center gap-2">
+                  <ClipboardList className="w-4 h-4 text-red-600" />
+                  <span>Pruebas Dinámicas & Revisión Manual</span>
+                </h3>
+                {configuredExams.length > 0 && (
+                  <span className="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200 text-[11px] font-bold">
+                    {completedConfiguredCount} de {configuredExams.length} pruebas completadas
+                  </span>
+                )}
+                {configuredExams.length > 0 &&
+                  (pendingExams.length > 0 ? (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-[11px] font-extrabold">
+                      <AlertTriangle className="w-3 h-3 shrink-0" />
+                      <span>
+                        {pendingExams.length === 1
+                          ? 'Falta 1 prueba por rendir'
+                          : `Faltan ${pendingExams.length} pruebas por rendir`}
+                      </span>
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300 text-[11px] font-extrabold">
+                      <CheckCircle2 className="w-3 h-3 shrink-0" />
+                      <span>Todas completadas</span>
+                    </span>
+                  ))}
+              </div>
               <span className="text-[11px] text-slate-500">Ajusta puntajes para recalcular la nota</span>
             </div>
             {examSubmissions.length > 0 && (
@@ -522,6 +680,30 @@ export const ApplicationDetailModal: React.FC<ApplicationDetailModalProps> = ({
                   </section>
                 );
               })}
+              {pendingExams.map((pendingExam) => (
+                <section
+                  key={`pending-${pendingExam.id}`}
+                  className="rounded-2xl border border-dashed border-amber-300 bg-amber-50/60 p-4 flex flex-wrap items-center justify-between gap-3"
+                >
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <span className="block truncate text-sm font-extrabold text-slate-900" title={pendingExam.title}>
+                      {pendingExam.title}
+                    </span>
+                    <div className="flex flex-wrap items-center gap-2 text-[11px] text-amber-900">
+                      <span>Aún no rendida por el postulante</span>
+                      {pendingExam.durationMinutes && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-white border border-amber-200 font-semibold">
+                          <Clock className="w-3 h-3 shrink-0" />
+                          <span>{pendingExam.durationMinutes} min</span>
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  <span className="px-2.5 py-1 rounded-lg bg-amber-200/80 text-amber-950 text-[11px] font-extrabold shrink-0">
+                    Pendiente
+                  </span>
+                </section>
+              ))}
             </div>
           </div>
         )}
@@ -532,34 +714,14 @@ export const ApplicationDetailModal: React.FC<ApplicationDetailModalProps> = ({
               <button
                 type="button"
                 disabled={isSendingEmail || !application.candidateProfile.email}
-                onClick={() => void handleSendSelectionEmail()}
+                onClick={openEmailComposer}
                 className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#D60000] hover:bg-red-700 disabled:opacity-50 text-white rounded-xl text-sm font-bold cursor-pointer"
               >
-                {isSendingEmail ? (
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                ) : (
-                  <Mail className="w-4 h-4" />
-                )}
+                <Mail className="w-4 h-4" />
                 <span>
-                  {isSendingEmail
-                    ? 'Enviando correo...'
-                    : emailSent
-                      ? 'Correo enviado'
-                      : 'Enviar correo al seleccionado'}
+                  {emailSent ? 'Reenviar / Editar correo' : 'Enviar correo al seleccionado'}
                 </span>
               </button>
-
-              {emailError && (
-                <button
-                  type="button"
-                  disabled={isSendingEmail}
-                  onClick={() => void handleSendSelectionEmail()}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2.5 bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 rounded-xl text-xs font-bold cursor-pointer"
-                >
-                  <RefreshCw className="w-3.5 h-3.5" />
-                  <span>Reintentar</span>
-                </button>
-              )}
             </div>
 
             {emailSent && !emailError && (
@@ -569,7 +731,7 @@ export const ApplicationDetailModal: React.FC<ApplicationDetailModalProps> = ({
               </p>
             )}
 
-            {emailError && (
+            {emailError && !isEmailComposerOpen && (
               <p className="text-xs font-semibold text-red-700 flex items-center gap-1.5">
                 <AlertCircle className="w-4 h-4 text-[#D60000] shrink-0" />
                 <span>{emailError}</span>
@@ -579,6 +741,151 @@ export const ApplicationDetailModal: React.FC<ApplicationDetailModalProps> = ({
 
           <button onClick={onClose} className="px-6 py-3 bg-slate-800 hover:bg-slate-700 text-white rounded-xl text-sm font-bold cursor-pointer self-end sm:self-auto">Cerrar Expediente</button>
         </div>
+
+        {/* Assisted Advance Confirmation Modal after all mandatory docs approved */}
+        {showAdvanceAfterDocsModal && onUpdateStage && (
+          <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
+            <div
+              role="dialog"
+              aria-modal="true"
+              className="w-full max-w-md bg-white rounded-2xl border border-slate-200 shadow-2xl p-6 space-y-4"
+            >
+              <div className="flex items-start gap-3">
+                <span className="p-2 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 shrink-0">
+                  <CheckCircle2 className="w-5 h-5" />
+                </span>
+                <div className="space-y-1">
+                  <h4 className="text-base font-extrabold text-slate-900">
+                    Documentos obligatorios aprobados
+                  </h4>
+                  <p className="text-xs text-slate-600 leading-relaxed">
+                    Todos los documentos obligatorios fueron aprobados. ¿Deseas avanzar al postulante a la siguiente etapa ahora?
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center justify-end gap-2.5 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowAdvanceAfterDocsModal(false)}
+                  className="px-4 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 cursor-pointer"
+                >
+                  Más tarde
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowAdvanceAfterDocsModal(false);
+                    handleAttemptAdvanceStage(application.id, currentStage + 1);
+                  }}
+                  className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold cursor-pointer"
+                >
+                  Avanzar a la siguiente etapa
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Editable Email Composer Modal */}
+        {isEmailComposerOpen && (
+          <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
+            <div
+              role="dialog"
+              aria-modal="true"
+              className="w-full max-w-xl bg-white rounded-2xl border border-slate-200 shadow-2xl overflow-hidden flex flex-col max-h-[90vh]"
+            >
+              <div className="px-6 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-3">
+                <div>
+                  <h4 className="text-base font-extrabold text-slate-900">
+                    Redactar correo al seleccionado
+                  </h4>
+                  <p className="text-xs text-slate-500">
+                    Para: <strong className="text-slate-700">{application.candidateProfile.email}</strong>
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!isSendingEmail) setIsEmailComposerOpen(false);
+                  }}
+                  className="p-1.5 rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-200 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="p-6 space-y-4 overflow-y-auto">
+                {emailError && (
+                  <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs font-semibold text-red-900 flex items-start gap-2">
+                    <AlertCircle className="w-4 h-4 text-[#D60000] shrink-0 mt-0.5" />
+                    <span>{emailError}</span>
+                  </div>
+                )}
+
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-bold text-slate-700">
+                    Asunto <span className="text-[#D60000]">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={emailSubject}
+                    onChange={(e) => setEmailSubject(e.target.value)}
+                    disabled={isSendingEmail}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#D60000]"
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-bold text-slate-700">
+                    Mensaje <span className="text-[#D60000]">*</span>
+                  </label>
+                  <textarea
+                    rows={8}
+                    value={emailMessage}
+                    onChange={(e) => setEmailMessage(e.target.value)}
+                    disabled={isSendingEmail}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#D60000] leading-relaxed"
+                  />
+                </div>
+              </div>
+
+              <div className="px-6 py-4 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2.5">
+                <button
+                  type="button"
+                  disabled={isSendingEmail}
+                  onClick={() => setIsEmailComposerOpen(false)}
+                  className="px-4 py-2.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 text-xs font-bold text-slate-700 cursor-pointer disabled:opacity-50"
+                >
+                  Cancelar
+                </button>
+                {emailError && (
+                  <button
+                    type="button"
+                    disabled={isSendingEmail}
+                    onClick={() => void handleSendSelectionEmail()}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2.5 bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 rounded-xl text-xs font-bold cursor-pointer"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" />
+                    <span>Reintentar</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  disabled={isSendingEmail}
+                  onClick={() => void handleSendSelectionEmail()}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#D60000] hover:bg-red-700 text-white text-xs font-extrabold cursor-pointer disabled:opacity-50"
+                >
+                  {isSendingEmail ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Mail className="w-4 h-4" />
+                  )}
+                  <span>{isSendingEmail ? 'Enviando...' : 'Enviar correo'}</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

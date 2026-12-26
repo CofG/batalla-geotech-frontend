@@ -31,6 +31,7 @@ import {
   Eye,
   EyeOff,
   Sliders,
+  Clock,
 } from 'lucide-react';
 
 interface AdminVacancyExamsProps {
@@ -66,6 +67,7 @@ export const AdminVacancyExams: React.FC<AdminVacancyExamsProps> = ({
   // Exam form state
   const [examTitle, setExamTitle] = useState('');
   const [examDescription, setExamDescription] = useState('');
+  const [examDurationMinutes, setExamDurationMinutes] = useState<number>(30);
   const [examIsEnabled, setExamIsEnabled] = useState<boolean>(true);
   const [questions, setQuestions] = useState<ExamQuestion[]>([]);
 
@@ -113,6 +115,7 @@ export const AdminVacancyExams: React.FC<AdminVacancyExamsProps> = ({
     setEditingExamId('new');
     setExamTitle('');
     setExamDescription('');
+    setExamDurationMinutes(30);
     setExamIsEnabled(true);
     setQuestions([]);
     resetQuestionBuilder();
@@ -124,6 +127,9 @@ export const AdminVacancyExams: React.FC<AdminVacancyExamsProps> = ({
     setEditingExamId(exam.id);
     setExamTitle(exam.title);
     setExamDescription(exam.description || '');
+    setExamDurationMinutes(
+      exam.durationMinutes && exam.durationMinutes >= 1 ? Math.floor(exam.durationMinutes) : 30
+    );
     setExamIsEnabled(exam.isEnabled !== false);
     setQuestions(
       exam.questions.map((question) => {
@@ -448,10 +454,20 @@ export const AdminVacancyExams: React.FC<AdminVacancyExamsProps> = ({
       return;
     }
 
+    const parsedDuration = Number(examDurationMinutes);
+    if (!Number.isInteger(parsedDuration) || parsedDuration < 1) {
+      setNotice({
+        type: 'error',
+        text: 'El tiempo límite debe ser un número entero mayor o igual a 1 minuto.',
+      });
+      return;
+    }
+
     const examToSave: VacancyExam = {
       id: editingExamId && editingExamId !== 'new' ? editingExamId : 'exam-' + Date.now(),
       title: examTitle.trim(),
       description: examDescription.trim() || undefined,
+      durationMinutes: parsedDuration,
       questions,
       isEnabled: examIsEnabled,
       ...(editingExamCategory ? { examCategory: editingExamCategory } : {}),
@@ -518,7 +534,7 @@ export const AdminVacancyExams: React.FC<AdminVacancyExamsProps> = ({
         <div className="flex flex-wrap items-end gap-3 w-full lg:w-auto min-w-0">
           <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-200 w-full sm:w-auto sm:min-w-[220px] sm:max-w-xs min-w-0">
             <label className="block text-[10px] uppercase tracking-wider font-bold text-slate-500 mb-1">
-              Seleccionar Vacante
+              Seleccionar Convocatoria
             </label>
             <select
               value={selectedVacancyId}
@@ -775,6 +791,10 @@ export const AdminVacancyExams: React.FC<AdminVacancyExamsProps> = ({
                         <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[11px] font-semibold">
                           {exam.questions.length} {questionCountLabel}
                         </span>
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-blue-50 text-blue-800 border border-blue-200 text-[11px] font-semibold">
+                          <Clock className="w-3 h-3 shrink-0" />
+                          <span>{exam.durationMinutes && exam.durationMinutes >= 1 ? Math.floor(exam.durationMinutes) : 30} min</span>
+                        </span>
                         <span
                           className={`px-2 py-0.5 rounded text-[11px] font-bold ${
                             hasManual
@@ -971,8 +991,8 @@ export const AdminVacancyExams: React.FC<AdminVacancyExamsProps> = ({
             </section>
           )}
 
-          {/* Exam Title & Description */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
+          {/* Exam Title, Description & Duration */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-5">
             <div>
               <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
                 Título de la Prueba <span className="text-red-500">*</span>
@@ -999,8 +1019,27 @@ export const AdminVacancyExams: React.FC<AdminVacancyExamsProps> = ({
               />
             </div>
 
+            <div>
+              <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+                Tiempo límite (minutos) <span className="text-red-500">*</span>
+              </label>
+              <input
+                type="number"
+                min={1}
+                step={1}
+                required
+                value={examDurationMinutes}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setExamDurationMinutes(val === '' ? 0 : Math.floor(Number(val)));
+                }}
+                placeholder="30"
+                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm font-semibold focus:ring-2 focus:ring-red-500 focus:bg-white"
+              />
+            </div>
+
             {examAccessMode === 'admin_enabled_only' && (
-              <div className="md:col-span-2">
+              <div className="md:col-span-3">
                 <label className="inline-flex items-center gap-3 px-4 py-3 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold text-slate-800 cursor-pointer">
                   <input
                     type="checkbox"

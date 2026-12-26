@@ -20,7 +20,7 @@ export const DEFAULT_SELECTION_STAGES: string[] = [
   'Postulación en plataforma',
   'Revisión de CV y Récord de Notas',
   'Revisión de evaluación técnica y medición de habilidades (0–5)',
-  'Entrevista con TI / Jefatura',
+  'Entrevista con RRHH',
   'Validación final y selección',
 ];
 

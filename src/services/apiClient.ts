@@ -1,5 +1,3 @@
-import { getCurrentFirebaseIdToken } from '@/lib/firebase';
-
 export const API_BASE_URL = (import.meta.env.VITE_API_URL || '').trim().replace(/\/+$/, '');
 
 export function resolveApiUrl(path: string): string {
@@ -42,8 +40,8 @@ export async function apiRequest<T>(
     headers.set('Content-Type', 'application/json');
   }
 
-  // Prefer in-memory server token; fall back to active Firebase ID token if signed in via Google
-  const token = inMemoryToken || (await getCurrentFirebaseIdToken());
+  // Use in-memory server session token if available
+  const token = inMemoryToken;
   if (token && !headers.has('Authorization')) {
     headers.set('Authorization', `Bearer ${token}`);
   }

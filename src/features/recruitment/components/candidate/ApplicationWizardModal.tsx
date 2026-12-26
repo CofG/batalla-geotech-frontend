@@ -185,27 +185,6 @@ export const ApplicationWizardModal: React.FC<ApplicationWizardModalProps> = ({
     }
   };
 
-  const simulateSampleUpload = (docId: string, docName: string) => {
-    const safeSlug = docName
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/gi, '_')
-      .replace(/^_|_$/g, '')
-      .slice(0, 24);
-    setErrorBanner(null);
-    setUploadedDocsById((prev) => ({
-      ...prev,
-      [docId]: {
-        documentId: docId,
-        documentName: docName,
-        fileName: `${safeSlug || 'documento'}_${firstName || 'candidato'}.pdf`,
-        fileSize: '1.6 MB',
-        fileUrl: '#',
-        storageProvider: 'local',
-        status: 'Pendiente de revisión',
-      },
-    }));
-  };
-
   const maxBirthDate = getMaxAdultBirthDate();
 
   const validatePersonalProfile = () => {
@@ -787,7 +766,7 @@ export const ApplicationWizardModal: React.FC<ApplicationWizardModalProps> = ({
                           </p>
                         </div>
 
-                        {uploaded ? (
+                        {uploaded && (
                           <div className="bg-white p-3 rounded-xl border border-emerald-200 flex items-center justify-between gap-2 text-xs font-bold text-slate-800">
                             <div className="text-left min-w-0">
                               <div className="truncate">{uploaded.fileName}</div>
@@ -799,32 +778,35 @@ export const ApplicationWizardModal: React.FC<ApplicationWizardModalProps> = ({
                               <Check className="w-4 h-4" /> Cargado
                             </span>
                           </div>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => simulateSampleUpload(doc.id, doc.name)}
-                            className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-white rounded-xl font-bold text-xs cursor-pointer shadow-xs"
-                          >
-                            Cargar Archivo de Ejemplo
-                          </button>
                         )}
 
-                        <label className="block text-[11px] text-slate-600 hover:text-red-600 underline font-semibold cursor-pointer">
+                        <label
+                          className={`inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl font-bold text-xs shadow-xs transition-colors ${
+                            isUploading
+                              ? 'bg-slate-400 text-white cursor-wait'
+                              : uploaded
+                              ? 'bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 cursor-pointer'
+                              : 'bg-slate-800 hover:bg-slate-700 text-white cursor-pointer'
+                          }`}
+                        >
+                          <Upload className="w-3.5 h-3.5 shrink-0" />
                           <span>
                             {isUploading
                               ? 'Procesando archivo...'
                               : uploaded
-                              ? 'Reemplazar desde mi equipo'
-                              : 'O examinar archivo desde mi equipo'}
+                              ? 'Reemplazar archivo'
+                              : 'Seleccionar archivo'}
                           </span>
                           <input
                             type="file"
+                            disabled={isUploading}
                             accept=".pdf,.doc,.docx,.png,.jpg,.jpeg"
                             onChange={(e) => {
                               const file = e.target.files?.[0];
                               if (file) {
                                 handleFileUpload(doc.id, doc.name, file);
                               }
+                              e.currentTarget.value = '';
                             }}
                             className="hidden"
                           />

@@ -44,10 +44,6 @@ export const ForgotEmailTip: React.FC<ForgotEmailTipProps> = ({ className = '' }
             • Revisa tu correo personal o institucional, así como el gestor de contraseñas de tu navegador.
           </p>
           <p>
-            • Si creaste tu cuenta con Google, prueba el botón{' '}
-            <strong className="text-slate-800">Continuar con Google</strong>.
-          </p>
-          <p>
             • Si aún no logras ubicar tu cuenta, contacta al área de{' '}
             <strong className="text-slate-800">RR. HH. / administrador de Batalla Geotech</strong>{' '}
             para verificar tu correo registrado.

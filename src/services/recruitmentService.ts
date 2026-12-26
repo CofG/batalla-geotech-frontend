@@ -284,6 +284,7 @@ export const recruitmentService = {
           })),
           warningsCount: submission.warningsCount ?? 0,
           autoSubmittedByWarnings: Boolean(submission.autoSubmittedByWarnings),
+          autoSubmittedByTimeout: Boolean(submission.autoSubmittedByTimeout),
           traitScores: submission.traitScores,
           profileLabel: submission.profileLabel,
         }),
@@ -318,6 +319,8 @@ export const recruitmentService = {
     candidateEmail: string;
     candidateName: string;
     vacancyTitle?: string;
+    subject: string;
+    message: string;
   }): Promise<{ ok: boolean; message?: string }> {
     return apiRequest<{ ok: boolean; message?: string }>(
       `/api/applications/${encodeURIComponent(payload.applicationId)}/notify-selection`,
@@ -327,6 +330,8 @@ export const recruitmentService = {
           candidateEmail: payload.candidateEmail,
           candidateName: payload.candidateName,
           vacancyTitle: payload.vacancyTitle,
+          subject: payload.subject,
+          message: payload.message,
         }),
       }
     );

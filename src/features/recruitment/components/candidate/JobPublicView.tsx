@@ -331,27 +331,29 @@ export const JobPublicView: React.FC<JobPublicViewProps> = ({
         </div>
 
         {/* Right Sidebar */}
-        <div className="space-y-6 sm:space-y-8 min-w-0 lg:sticky lg:top-20 lg:self-start">
-          <div className="bg-white text-slate-900 p-6 rounded-2xl shadow-sm border border-slate-200 space-y-5 min-w-0">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <span className="p-2 rounded-lg bg-red-50 text-[#D60000] border border-red-100 shrink-0"><Award className="w-5 h-5" /></span>
-              <h3 className="font-bold text-sm text-slate-900 break-words">Filtros de Evaluación Técnica</h3>
+        <div className="space-y-6 sm:space-y-8 min-w-0 lg:self-start">
+          {vacancy.measurementRequirements && vacancy.measurementRequirements.length > 0 && (
+            <div className="bg-white text-slate-900 p-6 rounded-2xl shadow-sm border border-slate-200 space-y-5 min-w-0">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="p-2 rounded-lg bg-red-50 text-[#D60000] border border-red-100 shrink-0"><Award className="w-5 h-5" /></span>
+                <h3 className="font-bold text-sm text-slate-900 break-words">Filtros de Evaluación Técnica</h3>
+              </div>
+              <p className="text-xs text-slate-600 leading-relaxed">Al postularte, responderás a una escala de autoevaluación (0 a 5) sobre los siguientes conocimientos clave:</p>
+              <div className="space-y-2.5 min-w-0">
+                {vacancy.measurementRequirements.map((req) => (
+                  <div key={req.id} className="bg-slate-50 p-3 rounded-xl border border-slate-200 flex items-center justify-between gap-3 text-xs min-w-0">
+                    <span className="font-semibold text-slate-800 break-words min-w-0">{req.skillName}</span>
+                    <span className="text-[10px] font-bold px-2.5 py-0.5 rounded bg-red-50 text-[#D60000] border border-red-200 shrink-0 whitespace-nowrap">Escala 0-5</span>
+                  </div>
+                ))}
+              </div>
+              {!isCompanyMode && !existingApplication && !isClosed && (
+                <button onClick={() => (!currentUser ? onOpenAuth() : onStartApplication())} className="w-full py-3.5 rounded-xl font-bold text-xs bg-[#D60000] hover:bg-red-700 text-white shadow-sm cursor-pointer transition-colors">
+                  Comenzar Postulación
+                </button>
+              )}
             </div>
-            <p className="text-xs text-slate-600 leading-relaxed">Al postularte, responderás a una escala de autoevaluación (0 a 5) sobre los siguientes conocimientos clave:</p>
-            <div className="space-y-2.5 min-w-0">
-              {vacancy.measurementRequirements.map((req) => (
-                <div key={req.id} className="bg-slate-50 p-3 rounded-xl border border-slate-200 flex items-center justify-between gap-3 text-xs min-w-0">
-                  <span className="font-semibold text-slate-800 break-words min-w-0">{req.skillName}</span>
-                  <span className="text-[10px] font-bold px-2.5 py-0.5 rounded bg-red-50 text-[#D60000] border border-red-200 shrink-0 whitespace-nowrap">Escala 0-5</span>
-                </div>
-              ))}
-            </div>
-            {!isCompanyMode && !existingApplication && !isClosed && (
-              <button onClick={() => (!currentUser ? onOpenAuth() : onStartApplication())} className="w-full py-3.5 rounded-xl font-bold text-xs bg-[#D60000] hover:bg-red-700 text-white shadow-sm cursor-pointer transition-colors">
-                Comenzar Postulación
-              </button>
-            )}
-          </div>
+          )}
 
           <div className="bg-red-50 border border-red-200 p-6 rounded-2xl space-y-3.5 text-xs text-red-950 min-w-0">
             <div className="flex items-center gap-2 font-bold text-red-900"><AlertCircle className="w-4 h-4 text-red-600 shrink-0" /><span>Documentación Requerida</span></div>

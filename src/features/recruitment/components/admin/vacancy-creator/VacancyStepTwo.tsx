@@ -131,7 +131,7 @@ export const VacancyStepTwo: React.FC<VacancyStepTwoProps> = ({
             value={state.newStageText}
             onChange={(e) => onPatch({ newStageText: e.target.value })}
             onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); handleAddStage(); } }}
-            placeholder="Agregar nueva etapa (Ej. Evaluación técnica, Entrevista con TI...)"
+            placeholder="Agregar nueva etapa (Ej. Evaluación técnica, Entrevista con RRHH...)"
             className="flex-1 px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-red-500"
           />
           <button type="button" onClick={handleAddStage} className="px-4 py-2.5 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-white flex items-center justify-center gap-1.5 cursor-pointer shrink-0">

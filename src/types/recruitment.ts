@@ -8,6 +8,11 @@ export interface User {
   id: string;
   email: string;
   fullName: string;
+  dni?: string;
+  firstName?: string;
+  secondName?: string;
+  paternalLastName?: string;
+  maternalLastName?: string;
   role: UserRole;
   status?: UserAccountStatus;
   authProvider?: AuthProvider;
@@ -36,7 +41,13 @@ export interface LoginCredentials {
 export interface RegisterCandidateInput {
   email: string;
   password: string;
-  fullName?: string;
+  dni: string;
+  firstName: string;
+  secondName?: string;
+  paternalLastName: string;
+  maternalLastName: string;
+  lastName: string;
+  fullName: string;
 }
 
 export interface AuthResponse {
@@ -45,8 +56,13 @@ export interface AuthResponse {
 }
 
 export interface CandidateProfileInput {
+  dni?: string;
   firstName: string;
+  secondName?: string;
+  paternalLastName?: string;
+  maternalLastName?: string;
   lastName: string;
+  fullName?: string;
   phone: string;
   gender: 'Masculino' | 'Femenino' | 'Otro' | 'Preferir no decir';
   birthDate: string;
@@ -106,6 +122,7 @@ export interface VacancyExam {
   questions: ExamQuestion[];
   isEnabled?: boolean;
   examCategory?: ExamCategory;
+  durationMinutes?: number;
 }
 
 export interface Vacancy {
@@ -170,8 +187,13 @@ export interface UploadedDocument {
 export interface CandidateProfile {
   id: string;
   userId: string;
+  dni?: string;
   firstName: string;
+  secondName?: string;
+  paternalLastName?: string;
+  maternalLastName?: string;
   lastName: string;
+  fullName?: string;
   email: string;
   phone: string;
   gender: 'Masculino' | 'Femenino' | 'Otro' | 'Preferir no decir';
@@ -215,6 +237,7 @@ export interface ExamSubmission {
   needsManualReview: boolean;
   warningsCount?: number;
   autoSubmittedByWarnings?: boolean;
+  autoSubmittedByTimeout?: boolean;
   traitScores?: Array<{
     trait: string;
     label: string;

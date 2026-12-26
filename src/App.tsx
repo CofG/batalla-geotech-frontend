@@ -17,7 +17,36 @@ import { ActiveVacanciesPortal } from '@/features/recruitment/components/candida
 import { ApplicationWizardModal } from '@/features/recruitment/components/candidate/ApplicationWizardModal';
 import { SystemFallbackView } from '@/components/SystemFallbackView';
 
+const VALID_TABS: NavTab[] = [
+  'public',
+  'admin-create',
+  'admin-edit',
+  'admin-exams',
+  'admin-apps',
+  'admin-users',
+  'admin-logs',
+];
+
+function getInitialUrlState(): {
+  tab: NavTab;
+  view: 'list' | 'detail';
+  vacancyId: string;
+} {
+  if (typeof window === 'undefined') {
+    return { tab: 'public', view: 'list', vacancyId: '' };
+  }
+  const params = new URLSearchParams(window.location.search);
+  const rawTab = params.get('tab') as NavTab | null;
+  const tab: NavTab = rawTab && VALID_TABS.includes(rawTab) ? rawTab : 'public';
+  const rawView = params.get('view');
+  const view: 'list' | 'detail' = rawView === 'detail' ? 'detail' : 'list';
+  const vacancyId = params.get('vacancyId') || '';
+  return { tab, view, vacancyId };
+}
+
 export default function App() {
+  const initialUrlState = getInitialUrlState();
+
   const {
     vacancies,
     vacancyTemplates,
@@ -55,10 +84,12 @@ export default function App() {
     handleResubmitCandidateDocument,
     handleLoginUser,
     refreshApplicationsForVacancy,
-  } = useRecruitmentState();
+  } = useRecruitmentState(initialUrlState.vacancyId);
 
-  const [activeTab, setActiveTab] = useState<NavTab>('public');
-  const [publicViewMode, setPublicViewMode] = useState<'list' | 'detail'>('list');
+  const [activeTab, setActiveTab] = useState<NavTab>(initialUrlState.tab);
+  const [publicViewMode, setPublicViewMode] = useState<'list' | 'detail'>(
+    initialUrlState.view
+  );
 
   const [isAuthOpen, setIsAuthOpen] = useState(false);
   const [authInitialMode, setAuthInitialMode] = useState<'login' | 'register' | 'reset-password'>('login');
@@ -86,6 +117,7 @@ export default function App() {
 
   // Strict route guard: visitors and candidates never access admin tabs; logs only for admin
   useEffect(() => {
+    if (isLoading) return;
     if (!canManageCompany && activeTab !== 'public') {
       setActiveTab('public');
       return;
@@ -93,14 +125,35 @@ export default function App() {
     if (activeTab === 'admin-logs' && currentRole !== 'admin') {
       setActiveTab('admin-apps');
     }
-  }, [canManageCompany, currentRole, activeTab]);
+  }, [isLoading, canManageCompany, currentRole, activeTab]);
 
-  // Direct staff users to admin dashboard once session hydrates
+  // Direct staff users to admin dashboard once session hydrates when no staff tab was requested
   useEffect(() => {
+    if (isLoading) return;
     if (canManageCompany && activeTab === 'public' && publicViewMode === 'list') {
       setActiveTab('admin-apps');
     }
-  }, [canManageCompany, activeTab, publicViewMode]);
+  }, [isLoading, canManageCompany, activeTab, publicViewMode]);
+
+  // Persist tab, view mode, and selected vacancy ID in URL query params (for F5 reloads)
+  useEffect(() => {
+    if (isUnknownRoute || isLoading) return;
+    const params = new URLSearchParams(window.location.search);
+    params.set('tab', activeTab);
+    if (selectedVacancyId) {
+      params.set('vacancyId', selectedVacancyId);
+    } else {
+      params.delete('vacancyId');
+    }
+    if (activeTab === 'public') {
+      params.set('view', publicViewMode);
+    } else {
+      params.delete('view');
+    }
+    const nextSearch = params.toString();
+    const nextUrl = `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ''}${window.location.hash}`;
+    window.history.replaceState({}, '', nextUrl);
+  }, [activeTab, publicViewMode, selectedVacancyId, isUnknownRoute, isLoading]);
 
   // Open reset-password modal automatically when a recovery link (?resetToken=...) is opened
   useEffect(() => {
